@@ -1,0 +1,5 @@
+# One domain, IP address or CIDR per line. Remove # to enable.
+# example.com
+# 203.0.113.10
+# 2001:db8::1
+# 192.0.2.0/24

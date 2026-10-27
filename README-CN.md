@@ -1,253 +1,200 @@
 <div align="center">
 
-<img src="asset/LOGO.png" alt="ClashTX" width="240" style="border-radius: 18px;" />
+<img src="asset/Bar.png" alt="ClashTerminalX — clashtx" width="960" />
 
-# ClashTX
+# ClashTerminalX
 
-**ClashTerminalX** — 面向 Linux 的终端优先 Mihomo/Clash 管理工具。
+<p>终端优先的 Mihomo 管理工具 · 命令简称 <code>clashtx</code></p>
 
-<p align="center">
-  <a href="https://www.python.org/">
-    <img src="https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white" alt="Python" />
-  </a>
-  <a href="https://kernel.org/">
-    <img src="https://img.shields.io/badge/Platform-Linux-1793D2?logo=linux&logoColor=white" alt="Platform" />
-  </a>
-  <a href="https://github.com/MetaCubeX/mihomo">
-    <img src="https://img.shields.io/badge/Core-Mihomo-61afef" alt="Mihomo" />
-  </a>
-  <a href="https://github.com/Textualize/textual">
-    <img src="https://img.shields.io/badge/TUI-Textual-528bff" alt="Textual" />
-  </a>
+<p>
+  <img src="https://img.shields.io/badge/Linux-Debian%20%2F%20Ubuntu-334155?logo=linux&amp;logoColor=white" alt="Linux Debian / Ubuntu" />
+  <img src="https://img.shields.io/badge/arch-AMD64%20%7C%20ARM64-2563EB" alt="Architecture AMD64 | ARM64" />
+  <img src="https://img.shields.io/badge/license-GPL--3.0-F59E0B" alt="License GPL-3.0" />
 </p>
 
-通过 **Textual TUI**、**FastAPI Web UI** 或轻量 **CLI**，管理订阅、代理组、延迟测试、系统代理与 TUN 模式。
-
-[English](./README.md) | **简体中文**
+[English](README.md) | **简体中文**
 
 </div>
 
----
+## 功能
 
-## 功能特性
+ClashTerminalX 是 Linux 上的 Mihomo 管理工具，提供终端界面、Web 界面和命令行。
 
-| 功能 | 描述 |
-| --- | --- |
-| **仪表盘** | 服务状态、实时流量、核心版本 |
-| **订阅** | 添加、更新、激活、删除 Mihomo YAML 订阅 |
-| **节点** | 代理组选择、延迟排序、单节点 / 批量测速 |
-| **代理** | 系统代理（GNOME + Shell 环境变量）与 Mihomo 混合端口设置 |
-| **网络模式** | **System**（系统代理）与 **TUN**（全局隧道），互斥切换 |
-| **界面** | Textual TUI · Web UI（`:7887`）· CLI 自动化 |
+- 管理 YAML 订阅、代理组和节点，支持并发延迟测试及流量监控。
+- 支持系统代理、TUN，以及可选的 systemd 开机启动。
+- 使用文本清单维护全局 DIRECT 规则，保存后自动加载；也支持自定义 JavaScript。
+- 检查并手动更新 Mihomo，更新失败自动回滚。
+- 提供 AMD64、ARM64 安装包，内置核心与 GeoData，日志自动轮转。
 
-运行时数据默认存放在 `.runtime/`，与 Clash Verge 及其他本地 Clash 客户端隔离。首次启动时会自动把 `vendor/geodata/` 中的 GeoIP / GeoSite 数据库复制到配置目录，避免从 GitHub 下载失败。
+## 界面预览
 
----
+![Web 仪表盘](asset/img-webui-go-dashboard.png)
 
-## 快速开始
+![节点管理](asset/img-webui-go.png)
 
-```bash
-git clone https://github.com/XLYing23333/ClashTerminalX.git ClashTX
-cd ClashTX
+## 安装
 
-./scripts/install.sh
-sudo ./clashtx.sh help
-sudo ./clashtx.sh start
-sudo ./clashtx.sh          # 打开 TUI
-sudo ./clashtx.sh ui       # 打开 Web UI：http://127.0.0.1:7887
-```
-
-安装脚本会创建 `.venv`、安装依赖，并在仓库根目录生成 `clashtx.sh`。
-
----
-
-## 终端 TUI
-
-启动终端界面：
+一键安装最新 Release：脚本会自动选择对应架构并校验 SHA256。
 
 ```bash
-sudo ./clashtx.sh
+bash -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/XLYing23333/ClashTerminalX/main/scripts/install.sh | bash'
 ```
 
-TUI 适合键盘优先的服务器使用场景。你可以在这里查看服务状态和实时流量、管理订阅、切换代理组、执行节点延迟测试，并切换 System / TUN 网络模式。
-
-![ClashTX 终端 TUI](asset/img-terminal.png)
-
-常用快捷键：
-
-- `r` 刷新仪表盘、代理和节点数据。
-- `s` 启动 Mihomo 核心。
-- `x` 停止 Mihomo 核心。
-- `q` 退出 TUI。
-
----
-
-## Web UI
-
-启动浏览器界面：
+支持 Debian 12+、Ubuntu 22.04+。从 [GitHub Releases](https://github.com/XLYing23333/ClashTerminalX/releases) 下载对应架构的包和 `SHA256SUMS`，核对校验值后安装：
 
 ```bash
-sudo ./clashtx.sh ui
+sha256sum --ignore-missing -c SHA256SUMS
+sudo apt install ./clashtx_1.0.0_amd64.deb
+# ARM64 使用 clashtx_1.0.0_arm64.deb
+sudo clashtx
 ```
 
-然后打开 [http://127.0.0.1:7887](http://127.0.0.1:7887)。如果需要绑定到其他地址或端口，可以使用 `--host` 和 `--port`：
+便携包：
 
 ```bash
-sudo ./clashtx.sh ui --host 0.0.0.0 --port 7887
+tar -xzf clashtx_1.0.0_linux_amd64.tar.gz
+cd clashtx_1.0.0_linux_amd64
+sudo ./clashtx
 ```
 
-Web UI 提供与 TUI 相同的核心控制能力，并支持 EN / 简体中文双语切换、深色 / 浅色模式、订阅管理、代理模式控制、节点测速和实时流量图表。
+程序从自身所在目录查找附带资源，不依赖当前工作目录。便携版与 deb 版共存时，使用独立的 `--home`，并通过 `sudo env CLASHTX_NO_SYSTEMD=1 /路径/clashtx ...` 禁用 systemd 集成。
 
-![ClashTX Web UI](asset/img-webui.png)
-
----
-
-
-### Web 登录与修改密码
-
-默认访问地址为 `http://127.0.0.1:7887`，首次登录密码为 **`7897`**。页面支持 EN / 简体中文登录与退出。全部管理 API、API 文档与 OpenAPI 都需要登录；会话有效期为 12 小时，服务重启或密码更改后旧会话失效。
-
-永久修改密码并启动 Web UI：
+## 首次配置
 
 ```bash
-sudo ./clashtx.sh ui --password '你的新密码'
+sudo clashtx subscriptions add '我的订阅' 'https://provider.example/subscription'
+sudo clashtx subscriptions activate '我的订阅'
+sudo clashtx start
+sudo clashtx nodes list
+sudo clashtx nodes select '代理组' '节点名称'
+sudo clashtx status
 ```
 
-后续不带 `--password` 启动时沿用已保存的密码；重置密码也使用此参数。修改前请停止已有 Web 服务，再使用上述命令重启。认证文件只保存带随机盐的密码哈希，与 Mihomo 控制密钥分别存储，不会提交到 GitHub。
+运行 `sudo clashtx` 打开 TUI。`1`～`4` 或 `Tab` 切换页面，`s/x/R` 启动、停止、重启核心，`q` 退出界面。退出界面后核心继续运行。
 
-Web 默认只监听本机。远程访问可使用 SSH 转发：
+- 订阅页：`a` 添加，`Enter` 激活，`u/U` 刷新选中/全部，`d` 删除。
+- 节点页：`[/]` 切换组，`Enter` 选择，`t/a` 测试单个/全部节点，`m` 切换规则模式，`z` 排序。
+- 网络页：`m` 切换 System/TUN，`e` 编辑设置，`p/o` 开启/关闭系统代理。
+- 仪表盘：`c` 检查内核更新，`u` 更新内核。
+
+## 全局 DIRECT 清单
+
+编辑 `~/.clashtx/config/direct.txt`，每行一个域名、IP 或 CIDR：
+
+```text
+# 域名匹配自身和子域名
+example.com
+# 单个 IP 和网段
+203.0.113.10
+2001:db8::1
+192.0.2.0/24
+```
+
+示例地址仅用于说明，请替换为自己的地址。支持空行、整行及行尾 `#` 注释；不接受 URL、端口或通配符。域名转换为 `DOMAIN-SUFFIX`，IP 转换为精确网段，IP/CIDR 规则带 `no-resolve`。清单最大 1 MiB。
+
+新安装默认使用空清单。核心运行时自动检测保存及文件替换，约两秒后校验并热加载；删除文件清空附加规则。无效内容或校验失败时继续使用原运行配置，错误记录在应用日志中。
+
+```bash
+sudo clashtx direct check
+sudo clashtx direct reload
+```
+
+规则应用于所有订阅，置于订阅和脚本规则之前，并去除重复项。现有 DNS/Fake-IP 设置保持原样。路由规则在 `rule` 模式下生效，`global` 和 `direct` 模式遵循 Mihomo 的模式语义。
+
+复杂转换及应用进程规则可使用 `config/global_script.js`，参见 [示例](examples/global_script.js)。脚本定义 `main(config)`，可返回对象或原地修改，执行上限两秒，不提供文件、系统或网络接口。配置处理顺序为订阅、脚本、DIRECT 清单，最后写入程序管理的端口、控制密钥、日志级别和 TUN 状态。
+
+## Mihomo 更新
+
+```bash
+sudo clashtx core check-update
+sudo clashtx core update
+```
+
+TUI 和 Web 仪表盘也提供检查与更新按钮。更新来自官方稳定版，安装前验证 SHA256、版本和运行配置。运行中的核心会重启，失败自动恢复旧内核；已停止的实例保持停止。不会定时自动更新。退出 TUI 或停止 Web 服务时，会等待正在执行的内核更新完成。
+
+更新文件按实例保存在 root 管理的 `/var/lib/clashtx/cores/`，不覆盖 deb 自带核心，最多保留一个回滚副本。设置了 `CLASHTX_CORE_PATH` 的实例只支持检查更新，自定义核心需自行维护。更新优先直连下载，失败后可使用本实例已验证的代理。
+
+## Web 管理
+
+```bash
+sudo clashtx ui --password '设置一个新密码'
+# 默认地址：http://127.0.0.1:7887
+```
+
+默认初始密码为 `7897`；首次使用请修改。Web 支持中英文和深浅主题。会话有效期为 12 小时，重启或密码变更后失效；管理接口需要登录，修改请求需要 CSRF 令牌。修改密码前先停止已有 Web 实例。
+
+远端访问推荐 SSH 转发：
 
 ```bash
 ssh -L 7887:127.0.0.1:7887 user@server
 ```
 
-也可以显式绑定 `--host 0.0.0.0`；远程开放前请修改默认密码，并通过 HTTPS 反向代理保护密码与会话。登录错误每个 IP 每分钟最多 5 次，修改操作需要 CSRF 令牌。
+需要对外监听时使用 `ui --host 0.0.0.0`，并配置访问控制和 HTTPS。API 说明位于登录后的 `/api/docs` 和 `/openapi.json`。
 
-反向代理连接本机监听的 Web 服务时，请传递本机 Host（例如 `proxy_set_header Host 127.0.0.1;`），以通过 DNS 重绑定防护。
-
----
-
-## 命令一览
-
-| 命令 | 说明 |
-| --- | --- |
-| `sudo ./clashtx.sh` | 启动 Textual TUI |
-| `sudo ./clashtx.sh ui [--host HOST] [--port PORT]` | 启动 Web UI（默认 `127.0.0.1:7887`；`--password` 修改密码） |
-| `sudo ./clashtx.sh start` | 启动 Mihomo 核心 |
-| `sudo ./clashtx.sh stop` | 停止 Mihomo 核心 |
-| `sudo ./clashtx.sh restart` | 重启 Mihomo 核心 |
-| `sudo ./clashtx.sh status` | 查看服务状态 |
-| `sudo ./clashtx.sh mode system` | 系统代理模式（关闭 TUN，启用代理） |
-| `sudo ./clashtx.sh mode tun` | TUN 模式（关闭系统代理） |
-| `source ./clashtx.sh source` | 在当前 Shell 加载 `proxy.env` |
-| `source ./clashtx.sh start` | 启动核心并自动加载 `proxy.env` |
-| `source ./clashtx.sh restart` | 重启核心并自动加载 `proxy.env` |
-| `sudo ./clashtx.sh help` | 显示帮助 |
-
----
-
-## 网络模式
-
-### System 模式
-
-- 关闭 TUN 并重新生成 `mihomo.yaml`
-- 自动启用系统代理（GNOME + `proxy.env`）
-- 适合遵循系统 / Shell 代理设置的应用
-
-### TUN 模式
-
-- 关闭系统代理，并在配置中启用 Mihomo TUN
-- 需要 `/dev/net/tun` 以及 Mihomo 二进制文件的 **CAP_NET_ADMIN** 权限
-
-一次性配置：
+## 网络与自启
 
 ```bash
-./vendor/tun/grant-caps.sh
-# 或
-sudo setcap cap_net_admin,cap_net_bind_service+ep vendor/mihomo/verge-mihomo
+sudo clashtx mode system
+source ~/.clashtx/config/proxy.env
+sudo clashtx mode tun
 ```
 
-替换 Mihomo 二进制文件后需重新授权。TUN 辅助脚本位于 `vendor/tun/`。
-
----
-
-## 项目结构
-
-```
-ClashTX/
-├── asset/LOGO.png          # 品牌 Logo（源文件）
-├── asset/img-terminal.png  # 终端 TUI 截图
-├── asset/img-webui.png     # Web UI 截图
-├── clashtx.sh              # 入口脚本（由 scripts/clashtx-entry.sh 复制）
-├── scripts/install.sh
-├── src/clashtx/            # 应用源码
-│   ├── tui/                # Textual TUI
-│   ├── web/                # FastAPI + 静态 Web UI
-│   ├── controller.py       # 共享业务逻辑
-│   └── system/             # 服务、代理、TUN、网络
-├── vendor/
-│   ├── mihomo/             # 内置 Mihomo 核心
-│   ├── geodata/            # 内置 GeoIP / GeoSite 数据库
-│   └── tun/                # TUN 配置脚本
-└── .runtime/               # 配置、日志、PID（默认）
-```
-
-默认混合代理端口：**7897**（与 Clash Verge 对齐）。
-
----
-
-## 配置
-
-可通过环境变量覆盖运行时目录：
-
-| 变量 | 用途 |
-| --- | --- |
-| `CLASHTX_CONFIG_DIR` | 配置与订阅 |
-| `CLASHTX_DATA_DIR` | 核心数据 |
-| `CLASHTX_CACHE_DIR` | 日志与 PID 文件 |
-| `CLASHTX_CORE_PATH` | 自定义 Mihomo 二进制路径 |
-| `CLASHTX_TUN_DIR` | 自定义 TUN 工具目录 |
-
----
-
-
-## 核心隔离与升级兼容
-
-- 新安装默认 Mihomo 控制地址为 `127.0.0.1:19090`，首次启动生成独立随机密钥；混合代理端口仍为 `7897`。已有显式控制地址保留，控制地址仅允许本机 IP 或 `localhost`。
-- 停止、重启与 API 操作验证核心 PID、启动时间、可执行文件、运行用户、配置参数和控制接口归属；不会接管其他代理。端口被占用或身份无法验证时拒绝操作。
-- 旧 PID 文件只有在核心身份完整验证后才会被采纳。升级不会自动重启已有核心；旧核心需要用户主动重启，才能启用新的后台日志限制。身份异常时先核实进程，避免盲目删除 PID 文件。
-- 订阅采用独立 UUID 文件名，支持中文名称。首次修改旧订阅时自动备份并迁移；发现多个订阅共享旧文件，会提示逐一更新订阅。迁移保留现存内容，不会自动下载，也无法恢复此前被覆盖的历史内容。
-- 配置、认证、运行身份与代理环境文件采用私有权限和原子写入；共享配置操作使用文件锁。全局脚本仍可调整规则等配置，但控制地址、控制密钥和日志级别由 ClashTX 管理。
-
-## 后台日志与故障节点
-
-核心由独立后台运行器启动，运行器持续收集 stdout / stderr。关闭 TUI、Web 页面或退出启动命令后，日志限制仍持续生效：
-
-- 当前 `mihomo.log` 最大 **20 MiB**。
-- 最多保留 **3** 个备份，每个最大 **20 MiB**，总量不超过 **80 MiB**。
-- 启动及订阅热加载统一使用 `warning`。坏节点的连接失败仍会留下警告，但日志不再无限增长。
-- 磁盘写入失败时丢弃无法保存的数据并继续读取核心输出，避免因日志写入错误阻塞代理；磁盘恢复后继续记录。
-
-手动清理日志（不停止核心）：
+System 与 TUN 互斥。Shell 代理需要在当前 Shell 中 `source`；TUN 需要 root、`/dev/net/tun` 和网络管理权限。GNOME 桌面代理针对调用者的会话设置。
 
 ```bash
-sudo ./clashtx.sh logs clean
+sudo clashtx autostart enable
+sudo clashtx autostart enable --web
+sudo clashtx autostart status
+sudo clashtx autostart disable
 ```
 
-日志轮转限制磁盘占用，不会自动替换手动选择的坏节点。请在 Nodes 页面切换到健康节点，或在订阅配置中使用自动选择 / 故障转移组。
+安装时不自动启动或启用服务。systemd 实例为 `clashtx-core@UID.service` 和 `clashtx-web@UID.service`，以 root 运行并使用相应用户的数据目录。
 
-## 隔离测试
+## 数据与排错
+
+普通用户通过 sudo 运行时，数据属于原用户，默认位于其 `~/.clashtx`；root 直接运行使用 `/root/.clashtx`。
+
+```text
+~/.clashtx/
+  config/              配置、GeoData、认证及生成的 mihomo.yaml
+    subscriptions/     原始订阅
+    direct.txt         全局直连清单
+    global_script.js   可选配置脚本
+    proxy.env          Shell 代理环境
+  data/                应用数据
+  cache/               运行身份、锁和日志
+    logs/              mihomo.log 和轮转备份
+```
+
+使用 `--home /绝对路径` 指定独立实例。也支持 `CLASHTX_HOME`、`CLASHTX_CONFIG_DIR`、`CLASHTX_DATA_DIR`、`CLASHTX_CACHE_DIR`、`CLASHTX_CORE_PATH`；sudo 可能过滤环境变量。
 
 ```bash
-python3 -m pip install -e '.[dev]'
-python3 -m pytest -q
+sudo clashtx doctor
+sudo clashtx logs clean
+journalctl -u clashtx-core@$(id -u).service
 ```
 
-测试使用临时运行目录、进程内 Web 客户端、合成日志和模拟核心。隔离层拦截真实核心启动、进程信号、网络连接、桌面代理设置及权限工具，不修改已有代理。
+日志最多四个文件，每个 20 MiB。配置校验或热加载失败会保留此前可用的配置。核心身份校验防止误操作其他程序；不要通过删除身份记录强行接管未知进程。卸载及 purge 均保留用户数据和手动下载的内核。
 
----
+旧版用户可运行 `sudo clashtx migrate --from /路径/.runtime` 导入到空的、已停止的实例。源数据保持不变；旧版 Python 脚本只备份，不执行。迁移资料见 [旧版说明](docs/PYTHON-LEGACY-CN.md)。
+
+## 构建与贡献
+
+构建需要 Go 1.27.2、Bash、curl、gzip、tar 和 Debian 打包工具。运行已发布的软件包无需安装 Go 或 Node.js。
+
+```bash
+export GOFLAGS=-mod=readonly
+# vendor/ 存放运行资源，不是 Go 依赖目录
+go test ./internal/... ./cmd/...
+go test -race ./internal/... ./cmd/...
+go vet ./internal/... ./cmd/...
+bash scripts/go/build-deb.sh amd64
+bash scripts/go/build-portable.sh amd64
+# 将 amd64 替换为 arm64 可交叉构建
+```
+
+版本来源为 `internal/app/VERSION`；内置核心版本及校验值位于 `packaging/`。测试记录保存在 `build/evidence/`。发布流程见 [发布说明](docs/RELEASING.md)。欢迎通过 Issues 和 Pull Requests 报告问题或贡献改进。
 
 ## 许可证
 
-ClashTX 使用 **GNU General Public License v3.0** 发布。详见 [LICENSE](./LICENSE)。
-
+[GNU GPL v3](LICENSE)。捆绑核心和依赖遵循各自许可证。

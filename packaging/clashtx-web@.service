@@ -1,0 +1,21 @@
+[Unit]
+Description=ClashTerminalX Web management for UID %i
+Wants=network-online.target
+After=network-online.target
+
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/clashtx --owner-uid %i ui
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=600
+UMask=0077
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=50
+
+[Install]
+WantedBy=multi-user.target

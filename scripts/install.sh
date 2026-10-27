@@ -1,39 +1,47 @@
 #!/usr/bin/env bash
+# Install a local package or the latest GitHub Release.
 set -euo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VENV_DIR="${ROOT_DIR}/.venv"
-PYTHON_BIN="${PYTHON:-python3}"
-
-if ! command -v "${PYTHON_BIN}" >/dev/null 2>&1; then
-  echo "Python 3 is required but was not found: ${PYTHON_BIN}" >&2
+if (( $# > 1 )); then
+  echo 'Usage: install.sh [package.deb]' >&2
   exit 1
 fi
+arch=$(dpkg --print-architecture)
+case "$arch" in amd64|arm64) ;; *) echo "Unsupported architecture: $arch" >&2; exit 1;; esac
 
-"${PYTHON_BIN}" -m venv "${VENV_DIR}"
-"${VENV_DIR}/bin/python" -m pip install --upgrade pip
-"${VENV_DIR}/bin/python" -m pip install \
-  "fastapi>=0.115" \
-  "httpx>=0.27" \
-  "platformdirs>=4.2" \
-  "pyyaml>=6.0" \
-  "rich>=13.7" \
-  "textual>=0.70" \
-  "uvicorn>=0.32" \
-  "pytest>=8.2"
+package=${1:-}
+if [[ -z "$package" && -f "${BASH_SOURCE[0]:-}" ]]; then
+  root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+  if [[ -f "$root/internal/app/VERSION" ]]; then
+    version=$(tr -d '\r\n' < "$root/internal/app/VERSION")
+    candidate="$root/dist/clashtx_${version}_${arch}.deb"
+    if [[ -f "$candidate" ]]; then package=$candidate; fi
+  fi
+fi
 
-# Keep the installed entrypoint and shell integration identical to the maintained template.
-cp "${ROOT_DIR}/scripts/clashtx-entry.sh" "${ROOT_DIR}/clashtx.sh"
+if [[ -z "$package" ]]; then
+  command -v curl >/dev/null || { echo 'curl is required to download the release.' >&2; exit 1; }
+  command -v sha256sum >/dev/null || { echo 'sha256sum is required to verify the release.' >&2; exit 1; }
+  download_dir=$(mktemp -d)
+  trap 'rm -rf "$download_dir"' EXIT
+  release='https://github.com/XLYing23333/ClashTerminalX/releases/latest/download'
+  curl -fsSL --connect-timeout 10 --max-time 90 --max-filesize 1048576 "$release/SHA256SUMS" -o "$download_dir/SHA256SUMS"
+  checksum=''
+  filename=''
+  while read -r hash name extra; do
+    name=${name#\*}
+    if [[ "$hash" =~ ^[0-9a-fA-F]{64}$ && "$name" =~ ^clashtx_[0-9]+\.[0-9]+\.[0-9]+_${arch}\.deb$ && -z "${extra:-}" ]]; then
+      if [[ -n "$filename" ]]; then echo 'Ambiguous release checksum list.' >&2; exit 1; fi
+      checksum=$hash
+      filename=$name
+    fi
+  done < "$download_dir/SHA256SUMS"
+  [[ -n "$filename" ]] || { echo 'Matching package not found in release checksums.' >&2; exit 1; }
+  curl -fsSL --connect-timeout 10 --max-time 300 --max-filesize 104857600 "$release/$filename" -o "$download_dir/$filename"
+  (cd "$download_dir" && printf '%s  %s\n' "$checksum" "$filename" | sha256sum -c -)
+  package="$download_dir/$filename"
+fi
 
-chmod +x "${ROOT_DIR}/clashtx.sh"
-
-chmod +x "${ROOT_DIR}/vendor/tun/ensure-tun.sh" 2>/dev/null || true
-chmod +x "${ROOT_DIR}/vendor/tun/grant-caps.sh" 2>/dev/null || true
-
-echo "ClashTX installed."
-echo "Run: ${ROOT_DIR}/clashtx.sh help"
-echo "Optional shell integration (auto-load proxy on start/restart):"
-echo "  export CLASHTX_ROOT=${ROOT_DIR}"
-echo "  source ${ROOT_DIR}/scripts/clashtx-shell.sh"
-echo "For TUN mode, grant Mihomo capabilities once:"
-echo "  ${ROOT_DIR}/vendor/tun/grant-caps.sh"
+if [[ ! -f "$package" ]]; then echo "Package not found: $package" >&2; exit 1; fi
+package="$(cd "$(dirname "$package")" && pwd)/$(basename "$package")"
+if [[ $EUID == 0 ]]; then apt-get install -y "$package"; else sudo apt-get install -y "$package"; fi

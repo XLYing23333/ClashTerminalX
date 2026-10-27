@@ -1,0 +1,24 @@
+[Unit]
+Description=ClashTerminalX Mihomo core for UID %i
+Wants=network-online.target
+After=network-online.target
+
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/clashtx --owner-uid %i daemon
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillMode=control-group
+UMask=0077
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=50
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

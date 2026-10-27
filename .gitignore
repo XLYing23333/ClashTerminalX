@@ -10,3 +10,7 @@ build/
 *.egg-info/
 .cursor
 .claude
+# Go build and remote validation artifacts
+.go-cache/
+*.test
+development
