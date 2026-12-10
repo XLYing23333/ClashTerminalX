@@ -45,3 +45,9 @@ fi
 if [[ ! -f "$package" ]]; then echo "Package not found: $package" >&2; exit 1; fi
 package="$(cd "$(dirname "$package")" && pwd)/$(basename "$package")"
 if [[ $EUID == 0 ]]; then apt-get install -y "$package"; else sudo apt-get install -y "$package"; fi
+
+if direct_file=$(clashtx direct init); then
+  printf 'Edit %s to add DIRECT entries and exclude domains from Fake-IP.\n' "$direct_file"
+else
+  echo 'Package installed. Run clashtx direct init to prepare the DIRECT list.' >&2
+fi

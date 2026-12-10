@@ -33,13 +33,21 @@ cat > "$tmp/bin/sudo" <<'MOCK'
 #!/usr/bin/env bash
 exec "$@"
 MOCK
+cat > "$tmp/bin/clashtx" <<'MOCK'
+#!/usr/bin/env bash
+[[ "$*" == 'direct init' && -f "$TEST_INSTALL_COPY" ]] || exit 1
+touch "$TEST_DIRECT_FILE"
+printf '%s\n' "$TEST_DIRECT_FILE"
+MOCK
 chmod +x "$tmp/bin/"*
 export PATH="$tmp/bin:$PATH" TEST_FIXTURE_DIR="$tmp/assets" TEST_INSTALL_COPY="$tmp/installed"
+export TEST_DIRECT_FILE="$tmp/direct.txt"
 for TEST_FAKE_ARCH in amd64 arm64; do
   export TEST_FAKE_ARCH
-  rm -f "$TEST_INSTALL_COPY"
-  bash < "$root/scripts/install.sh" >/dev/null
+  rm -f "$TEST_INSTALL_COPY" "$TEST_DIRECT_FILE"
+  result=$(bash < "$root/scripts/install.sh")
   cmp "$TEST_INSTALL_COPY" "$tmp/assets/clashtx_${version}_${TEST_FAKE_ARCH}.deb"
+  [[ -f "$TEST_DIRECT_FILE" && "$result" == *"$TEST_DIRECT_FILE"* ]]
 done
 rm -f "$TEST_INSTALL_COPY"
 printf '%064d  clashtx_%s_%s.deb\n' 0 "$version" "$TEST_FAKE_ARCH" > "$tmp/assets/SHA256SUMS"

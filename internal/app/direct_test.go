@@ -2,13 +2,15 @@ package app
 
 import (
 	"context"
-	"golang.org/x/sys/unix"
-	"gopkg.in/yaml.v3"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
+	"gopkg.in/yaml.v3"
 )
 
 func TestDirectParsing(t *testing.T) {
@@ -32,26 +34,109 @@ func TestDirectParsing(t *testing.T) {
 func TestDirectAfterScriptAndDNSPreserved(t *testing.T) {
 	a := testApp(t)
 	os.WriteFile(a.DirectPath(), []byte("example.com\n203.0.113.10"), 0600)
-	os.WriteFile(filepath.Join(a.Store.Paths.Config, "global_script.js"), []byte(`function main(c){c.rules=["MATCH,REJECT"];return c}`), 0600)
+	os.WriteFile(filepath.Join(a.Store.Paths.Config, "global_script.js"), []byte(`function main(c){
+		c.rules=["MATCH,REJECT"];
+		c.dns["fake-ip-filter"] = [...c.dns["fake-ip-filter"], "script.example"];
+		return c;
+	}`), 0600)
 	c, _ := a.Store.Config()
-	v := map[string]any{"rules": []any{"MATCH,DIRECT"}, "dns": map[string]any{"fake-ip-filter": []any{"*.lan"}}}
+	v := map[string]any{"rules": []any{"MATCH,DIRECT"}, "dns": map[string]any{
+		"enable": true, "enhanced-mode": "fake-ip", "fake-ip-filter": []any{"*.lan", "+.example.com"},
+		"nameserver": []any{"system"},
+	}}
 	b, e := a.Generate(c, v)
 	if e != nil {
 		t.Fatal(e)
 	}
 	var got map[string]any
-	yaml.Unmarshal(b, &got)
+	if e = yaml.Unmarshal(b, &got); e != nil {
+		t.Fatal(e)
+	}
 	rules := got["rules"].([]any)
 	if len(rules) != 3 || rules[0] != "DOMAIN-SUFFIX,example.com,DIRECT" || rules[2] != "MATCH,REJECT" {
 		t.Fatal(rules)
 	}
-	if got["dns"].(map[string]any)["fake-ip-filter"].([]any)[0] != "*.lan" {
-		t.Fatal("DNS modified")
+	dns := got["dns"].(map[string]any)
+	filters, e := stringList(dns["fake-ip-filter"], "dns.fake-ip-filter")
+	if e != nil || !slices.Equal(filters, []string{"*.lan", "+.example.com", "script.example"}) ||
+		dns["nameserver"].([]any)[0] != "system" || dns["enable"] != true {
+		t.Fatalf("unexpected DNS settings: %v", dns)
 	}
 	os.Remove(a.DirectPath())
 	rules2, e := a.CheckDirect()
 	if e != nil || len(rules2) != 0 {
 		t.Fatal(rules2, e)
+	}
+}
+
+func TestDirectDNSModes(t *testing.T) {
+	rules, err := ParseDirect([]byte("Example.COM.\n203.0.113.10\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, mode string
+		filter     any
+		want       []string
+	}{
+		{"default", "", nil, []string{"dns.msftnsci.com", "www.msftnsci.com", "www.msftconnecttest.com", "+.example.com"}},
+		{"blacklist", "BLACKLIST", []any{"*.lan"}, []string{"*.lan", "+.example.com"}},
+		{"rule", "rule", []any{"MATCH,fake-ip"}, []string{"DOMAIN-SUFFIX,example.com,real-ip", "MATCH,fake-ip"}},
+		{"empty rule", "rule", nil, []string{"DOMAIN-SUFFIX,example.com,real-ip"}},
+		{"whitelist", "whitelist", []any{"+.example.com", "*.other.test", "rule-set:other"},
+			[]string{"DOMAIN-SUFFIX,example.com,real-ip", "RULE-SET,other,fake-ip", "RULE-SET,clashtx-fake-ip-whitelist-1,fake-ip", "MATCH,real-ip"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dns := map[string]any{"enhanced-mode": "Fake-IP", "fake-ip-filter": tc.filter}
+			if tc.mode != "" {
+				dns["fake-ip-filter-mode"] = tc.mode
+			}
+			providers := map[string]any{"clashtx-fake-ip-whitelist": "existing", "other": "existing"}
+			v := map[string]any{"dns": dns, "rule-providers": providers}
+			if err := applyDirectDNS(v, rules); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(dns["fake-ip-filter"].([]string), tc.want) {
+				t.Fatal(dns["fake-ip-filter"])
+			}
+			if tc.mode == "whitelist" {
+				provider := providers["clashtx-fake-ip-whitelist-1"].(map[string]any)
+				if dns["fake-ip-filter-mode"] != "rule" || providers["clashtx-fake-ip-whitelist"] != "existing" ||
+					!slices.Equal(provider["payload"].([]string), []string{"+.example.com", "*.other.test"}) {
+					t.Fatalf("whitelist policy was not preserved: %v %v", dns, providers)
+				}
+			} else if len(providers) != 2 {
+				t.Fatalf("unexpected providers: %v", providers)
+			}
+		})
+	}
+	for _, dns := range []map[string]any{{"enhanced-mode": "redir-host"}, {"enhanced-mode": "fake-ip", "enable": false}} {
+		if err := applyDirectDNS(map[string]any{"dns": dns}, rules); err != nil || dns["fake-ip-filter"] != nil {
+			t.Fatalf("modified DNS outside Fake-IP mode: %v %v", dns, err)
+		}
+	}
+}
+
+func TestInitDirectKeepsExistingEntries(t *testing.T) {
+	a := testApp(t)
+	if err := os.Remove(a.DirectPath()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.InitDirect(); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(a.DirectPath()); err != nil || info.Mode().Perm() != 0600 {
+		t.Fatalf("expected a private DIRECT list: %v %v", info, err)
+	}
+	want := []byte("example.com\n")
+	if err := os.WriteFile(a.DirectPath(), want, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.InitDirect(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(a.DirectPath()); err != nil || string(got) != string(want) {
+		t.Fatalf("existing DIRECT list changed: %q %v", got, err)
 	}
 }
 func TestDirectRejectsSpecialFiles(t *testing.T) {

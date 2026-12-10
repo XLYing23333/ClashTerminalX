@@ -23,7 +23,7 @@ ClashTerminalX manages Mihomo on Linux through a terminal interface, a Web inter
 - Full-screen terminal controls for Mihomo, with mouse and keyboard navigation, editable forms, and scrollable tables.
 - YAML subscriptions, proxy groups, node selection, concurrent latency tests, and live traffic charts.
 - System proxy, TUN, and optional systemd startup.
-- Global DIRECT rules from a text file, automatically reloaded after saving, with optional JavaScript transformations.
+- Global DIRECT and Fake-IP exclusions from a text file, automatically reloaded after saving, with optional JavaScript transformations.
 - Manual Mihomo updates with validation and rollback.
 - AMD64 and ARM64 packages with the core and GeoData included; bounded background logs.
 
@@ -45,16 +45,16 @@ Supports Debian 12+ and Ubuntu 22.04+. Download the matching package and `SHA256
 
 ```bash
 sha256sum --ignore-missing -c SHA256SUMS
-sudo apt install ./clashtx_1.0.1_amd64.deb
-# Use clashtx_1.0.1_arm64.deb on ARM64.
+sudo apt install ./clashtx_1.0.2_amd64.deb
+# Use clashtx_1.0.2_arm64.deb on ARM64.
 sudo clashtx
 ```
 
 For a portable installation:
 
 ```bash
-tar -xzf clashtx_1.0.1_linux_amd64.tar.gz
-cd clashtx_1.0.1_linux_amd64
+tar -xzf clashtx_1.0.2_linux_amd64.tar.gz
+cd clashtx_1.0.2_linux_amd64
 sudo ./clashtx
 ```
 
@@ -80,7 +80,7 @@ Run `sudo clashtx` in a terminal to open the full-screen TUI. Click tabs and con
 
 ## Global DIRECT rules
 
-Edit `~/.clashtx/config/direct.txt`, with one domain, IP address, or CIDR per line:
+The installer prepares `~/.clashtx/config/direct.txt` for the current user and prints its path. After installing the deb manually or extracting a portable bundle, run `clashtx direct init` (or `./clashtx direct init` in the bundle) to create the file and show its path. Existing entries are preserved. Enter one domain, IP address, or CIDR per line:
 
 ```text
 # Match the domain and its subdomains.
@@ -93,14 +93,14 @@ example.com
 
 Replace these documentation addresses with your own. Blank lines and `#` comments are supported; URLs, ports, and wildcards are rejected. Domains become `DOMAIN-SUFFIX` rules, individual addresses become host prefixes, and IP/CIDR rules include `no-resolve`. The file is limited to 1 MiB.
 
-New installations start with an empty list. While the core runs, edits and atomic file replacements are detected and applied after approximately two seconds. Deleting the file clears the added rules. Invalid edits or failed validation leave the running configuration intact; errors appear in the application log.
+New installations start with an empty list. If the core was already running during an upgrade, run `sudo clashtx restart` once to start the new service process. While the core runs, edits and atomic file replacements are detected and applied after approximately two seconds. Removing an entry removes both its routing rule and any Fake-IP exclusion. Invalid edits or failed validation leave the running configuration intact. Errors appear in the application log.
 
 ```bash
 sudo clashtx direct check
 sudo clashtx direct reload
 ```
 
-The list applies to every subscription. Rules are prepended and deduplicated, preserving existing DNS/Fake-IP settings. Routing rules apply in `rule` mode; `global` and `direct` follow Mihomo's mode behavior.
+The list applies to every subscription. Rules are prepended and deduplicated. When Mihomo handles DNS in Fake-IP mode, listed domains and their subdomains receive real DNS answers. Existing filters and the policy for other domains still apply. IP and CIDR entries only add DIRECT routing rules. Routing rules apply in `rule` mode. The `global` and `direct` modes follow Mihomo's mode behavior.
 
 For advanced transformations or process rules, create `config/global_script.js` using the [example](examples/global_script.js). Define `main(config)` and return an object or modify it in place. Scripts have a two-second limit and no file, system, or network APIs. Processing order is subscription, script, DIRECT list, then managed ports, controller credentials, logging, and TUN state.
 

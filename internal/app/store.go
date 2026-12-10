@@ -122,25 +122,8 @@ func NewStore(owner Owner, home string) (*Store, error) {
 			return e
 		}
 		if !fileExists(p.ConfigFile) {
-			directPath := filepath.Join(p.Config, "direct.txt")
-			f, e := os.OpenFile(directPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-			if e != nil && !os.IsExist(e) {
+			if e = s.ensureDirectFile(); e != nil {
 				return e
-			}
-			if e == nil {
-				if os.Geteuid() == 0 {
-					e = f.Chown(owner.UID, owner.GID)
-				}
-				if e == nil {
-					e = f.Sync()
-				}
-				closeErr := f.Close()
-				if e == nil {
-					e = closeErr
-				}
-				if e != nil {
-					return e
-				}
 			}
 		}
 		if c.Secret == "" {

@@ -23,7 +23,7 @@ ClashTerminalX 是 Linux 上的 Mihomo 管理工具，提供终端界面、Web �
 - 全屏终端界面支持鼠标和键盘导航、可编辑表单和可滚动表格。
 - 管理 YAML 订阅、代理组和节点，支持并发延迟测试及实时流量图。
 - 支持系统代理、TUN，以及可选的 systemd 开机启动。
-- 使用文本清单维护全局 DIRECT 规则，保存后自动加载；也支持自定义 JavaScript。
+- 使用文本清单维护全局 DIRECT 和 Fake-IP 排除，保存后自动加载。也支持自定义 JavaScript。
 - 检查并手动更新 Mihomo，更新失败自动回滚。
 - 提供 AMD64、ARM64 安装包，内置核心与 GeoData，日志自动轮转。
 
@@ -45,16 +45,16 @@ bash -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/XLYing233
 
 ```bash
 sha256sum --ignore-missing -c SHA256SUMS
-sudo apt install ./clashtx_1.0.1_amd64.deb
-# ARM64 使用 clashtx_1.0.1_arm64.deb
+sudo apt install ./clashtx_1.0.2_amd64.deb
+# ARM64 使用 clashtx_1.0.2_arm64.deb
 sudo clashtx
 ```
 
 便携包：
 
 ```bash
-tar -xzf clashtx_1.0.1_linux_amd64.tar.gz
-cd clashtx_1.0.1_linux_amd64
+tar -xzf clashtx_1.0.2_linux_amd64.tar.gz
+cd clashtx_1.0.2_linux_amd64
 sudo ./clashtx
 ```
 
@@ -80,7 +80,7 @@ sudo clashtx status
 
 ## 全局 DIRECT 清单
 
-编辑 `~/.clashtx/config/direct.txt`，每行一个域名、IP 或 CIDR：
+一键安装脚本会为当前用户准备 `~/.clashtx/config/direct.txt` 并显示实际路径。手动安装 deb 或解压便携包后，可以运行 `clashtx direct init`（便携版用 `./clashtx`）创建文件并查看路径。已有清单会保留。每行填一个域名、IP 或 CIDR：
 
 ```text
 # 域名匹配自身和子域名
@@ -93,14 +93,14 @@ example.com
 
 示例地址仅用于说明，请替换为自己的地址。支持空行、整行及行尾 `#` 注释；不接受 URL、端口或通配符。域名转换为 `DOMAIN-SUFFIX`，IP 转换为精确网段，IP/CIDR 规则带 `no-resolve`。清单最大 1 MiB。
 
-新安装默认使用空清单。核心运行时自动检测保存及文件替换，约两秒后校验并热加载；删除文件清空附加规则。无效内容或校验失败时继续使用原运行配置，错误记录在应用日志中。
+新安装默认使用空清单。如果升级时核心已经在运行，请执行一次 `sudo clashtx restart` 启动新版本的服务进程。核心运行时自动检测保存及文件替换，约两秒后校验并热加载；删除条目会同时撤销它的直连规则和 Fake-IP 排除。无效内容或校验失败时继续使用原运行配置，错误记录在应用日志中。
 
 ```bash
 sudo clashtx direct check
 sudo clashtx direct reload
 ```
 
-规则应用于所有订阅，置于订阅和脚本规则之前，并去除重复项。现有 DNS/Fake-IP 设置保持原样。路由规则在 `rule` 模式下生效，`global` 和 `direct` 模式遵循 Mihomo 的模式语义。
+规则应用于所有订阅，置于订阅和脚本规则之前，并去除重复项。使用 Mihomo 的 Fake-IP DNS 时，清单中的域名及其子域名会返回真实 DNS 地址。原有排除和其他域名的策略仍然生效。IP 和 CIDR 条目只添加直连路由。路由规则在 `rule` 模式下生效，`global` 和 `direct` 模式遵循 Mihomo 的模式语义。
 
 复杂转换及应用进程规则可使用 `config/global_script.js`，参见 [示例](examples/global_script.js)。脚本定义 `main(config)`，可返回对象或原地修改，执行上限两秒，不提供文件、系统或网络接口。配置处理顺序为订阅、脚本、DIRECT 清单，最后写入程序管理的端口、控制密钥、日志级别和 TUN 状态。
 

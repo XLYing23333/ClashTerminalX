@@ -97,9 +97,14 @@ func run(args []string) error {
 		return webui.Run(a, *host, *port, *password)
 	case "direct":
 		if len(args) != 2 {
-			return errors.New("usage: clashtx direct check|reload")
+			return errors.New("usage: clashtx direct init|check|reload")
 		}
 		switch args[1] {
+		case "init":
+			if e = a.InitDirect(); e == nil {
+				fmt.Println(a.DirectPath())
+			}
+			return e
 		case "check":
 			rules, e := a.CheckDirect()
 			if e == nil {
@@ -109,7 +114,7 @@ func run(args []string) error {
 		case "reload":
 			return a.ReloadDirect()
 		}
-		return errors.New("usage: clashtx direct check|reload")
+		return errors.New("usage: clashtx direct init|check|reload")
 	case "core":
 		if len(args) != 2 {
 			return errors.New("usage: clashtx core check-update|update")
@@ -260,7 +265,7 @@ No command opens the TUI.
   autostart enable [--web]|disable|status
   source                             Shell proxy loading command
   logs clean                         Clear bounded core logs
-  direct check|reload                Validate or reload direct.txt
+  direct init|check|reload           Create, validate or reload direct.txt
   core check-update|update           Check or update Mihomo
   doctor | version | help
   migrate --from /path/to/.runtime
