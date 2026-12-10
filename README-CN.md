@@ -20,7 +20,8 @@
 
 ClashTerminalX 是 Linux 上的 Mihomo 管理工具，提供终端界面、Web 界面和命令行。
 
-- 管理 YAML 订阅、代理组和节点，支持并发延迟测试及流量监控。
+- 全屏终端界面支持鼠标和键盘导航、可编辑表单和可滚动表格。
+- 管理 YAML 订阅、代理组和节点，支持并发延迟测试及实时流量图。
 - 支持系统代理、TUN，以及可选的 systemd 开机启动。
 - 使用文本清单维护全局 DIRECT 规则，保存后自动加载；也支持自定义 JavaScript。
 - 检查并手动更新 Mihomo，更新失败自动回滚。
@@ -44,16 +45,16 @@ bash -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/XLYing233
 
 ```bash
 sha256sum --ignore-missing -c SHA256SUMS
-sudo apt install ./clashtx_1.0.0_amd64.deb
-# ARM64 使用 clashtx_1.0.0_arm64.deb
+sudo apt install ./clashtx_1.0.1_amd64.deb
+# ARM64 使用 clashtx_1.0.1_arm64.deb
 sudo clashtx
 ```
 
 便携包：
 
 ```bash
-tar -xzf clashtx_1.0.0_linux_amd64.tar.gz
-cd clashtx_1.0.0_linux_amd64
+tar -xzf clashtx_1.0.1_linux_amd64.tar.gz
+cd clashtx_1.0.1_linux_amd64
 sudo ./clashtx
 ```
 
@@ -70,12 +71,12 @@ sudo clashtx nodes select '代理组' '节点名称'
 sudo clashtx status
 ```
 
-运行 `sudo clashtx` 打开 TUI。`1`～`4` 或 `Tab` 切换页面，`s/x/R` 启动、停止、重启核心，`q` 退出界面。退出界面后核心继续运行。
+在终端运行 `sudo clashtx` 打开全屏交互界面。可以点击标签和控件，也可以用 `1`～`4` 切换页面、`Tab` / `Shift+Tab` 移动焦点、`Enter` 激活当前控件。表格支持方向键和鼠标滚轮，`Esc` 关闭对话框，`q` 退出界面。退出界面后核心继续运行。
 
-- 订阅页：`a` 添加，`Enter` 激活，`u/U` 刷新选中/全部，`d` 删除。
-- 节点页：`[/]` 切换组，`Enter` 选择，`t/a` 测试单个/全部节点，`m` 切换规则模式，`z` 排序。
+- 订阅：`a` 添加，`e` 编辑选中订阅的 URL，聚焦表格行时按 `Enter` 启用该订阅，`u/U` 刷新选中项或全部，`d` 打开删除确认。
+- 节点：`g` 打开代理组选择菜单，聚焦表格行时按 `Enter` 切换节点，`t/a` 测试选中项或全部，`m/z` 打开路由模式或排序选择菜单。
 - 网络页：`m` 切换 System/TUN，`e` 编辑设置，`p/o` 开启/关闭系统代理。
-- 仪表盘：`c` 检查内核更新，`u` 更新内核。
+- 仪表盘：`s/x/R` 启动、停止或重启核心，`c` 检查更新，`u` 打开更新确认。
 
 ## 全局 DIRECT 清单
 

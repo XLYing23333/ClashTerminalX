@@ -554,6 +554,7 @@ async function loadProxy() {
 
 async function loadSubscriptions() {
   const rows = await api("/api/subscriptions");
+  if (!rows.some(row => row.name === state.selectedSub)) state.selectedSub = null;
   const tbody = document.querySelector("#sub-table tbody");
   document.getElementById("sub-update-progress").textContent = [...new Set(rows.flatMap(row => row.warnings || []))].join("\n");
   tbody.innerHTML = "";
@@ -562,7 +563,7 @@ async function loadSubscriptions() {
     tr.dataset.name = row.name;
     tr.innerHTML = `
       <td class="col-active">${row.active ? "🟢" : ""}</td>
-      <td>${escapeHtml(row.name)}</td>
+      <td><button type="button" class="row-picker" aria-pressed="${state.selectedSub === row.name}">${escapeHtml(row.name)}</button></td>
       <td>${escapeHtml(formatShanghaiTime(row.updated_at))}</td>
       <td>${escapeHtml(row.url)}</td>
     `;
@@ -573,8 +574,7 @@ async function loadSubscriptions() {
 }
 
 function selectSubscriptionRow(tr, row) {
-  document.querySelectorAll("#sub-table tbody tr").forEach((el) => el.classList.remove("selected"));
-  tr.classList.add("selected");
+  markSelectedRow("#sub-table", tr);
   state.selectedSub = row.name;
   document.getElementById("sub-name").value = row.name;
   document.getElementById("sub-url").value = row.url;
@@ -584,6 +584,11 @@ async function loadNodes() {
   const data = await api("/api/nodes");
   state.nodeData = data;
   state.activeNodeGroup = data.active_group;
+  const group = data.groups.find(item => item.name === state.activeNodeGroup);
+  if (state.selectedNode && (state.selectedNode.group !== state.activeNodeGroup ||
+      !group?.nodes.some(row => row.node === state.selectedNode.node))) {
+    state.selectedNode = null;
+  }
   document.getElementById("mode-select").value = data.mode;
   document.getElementById("sort-select").value = data.sort_mode;
   renderGroupList();
@@ -630,19 +635,15 @@ function renderNodeTable(groupName) {
     const tr = document.createElement("tr");
     tr.dataset.group = group.name;
     tr.dataset.node = row.node;
+    const selected = state.selectedNode?.group === group.name && state.selectedNode.node === row.node;
     tr.innerHTML = `
-      <td>${escapeHtml(row.node)}</td>
+      <td><button type="button" class="row-picker" aria-pressed="${selected}">
+        ${row.selected ? '<span class="node-in-use" aria-hidden="true">●</span> ' : ""}${escapeHtml(row.node)}
+      </button></td>
       <td>${formatDelayCell(row.delay)}</td>
     `;
-    if (row.selected) tr.classList.add("selected");
+    tr.classList.toggle("selected", selected);
     tr.addEventListener("click", () => selectNodeRow(tr, { group: group.name, node: row.node }));
-    if (
-      state.selectedNode &&
-      state.selectedNode.group === group.name &&
-      state.selectedNode.node === row.node
-    ) {
-      tr.classList.add("selected");
-    }
     tbody.appendChild(tr);
   });
 }
@@ -663,9 +664,17 @@ async function selectNodeGroup(groupName) {
 }
 
 function selectNodeRow(tr, row) {
-  document.querySelectorAll("#node-table tbody tr").forEach((el) => el.classList.remove("selected"));
-  tr.classList.add("selected");
+  markSelectedRow("#node-table", tr);
   state.selectedNode = { group: row.group, node: row.node };
+}
+
+function markSelectedRow(table, row) {
+  document.querySelectorAll(`${table} tbody tr.selected`).forEach(previous => {
+    previous.classList.remove("selected");
+    previous.querySelector(".row-picker").setAttribute("aria-pressed", "false");
+  });
+  row.classList.add("selected");
+  row.querySelector(".row-picker").setAttribute("aria-pressed", "true");
 }
 
 function delayClass(delay) {

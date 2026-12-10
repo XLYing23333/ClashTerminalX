@@ -20,7 +20,8 @@
 
 ClashTerminalX manages Mihomo on Linux through a terminal interface, a Web interface, and a CLI.
 
-- YAML subscriptions, proxy groups, node selection, concurrent latency tests, and traffic monitoring.
+- Full-screen terminal controls for Mihomo, with mouse and keyboard navigation, editable forms, and scrollable tables.
+- YAML subscriptions, proxy groups, node selection, concurrent latency tests, and live traffic charts.
 - System proxy, TUN, and optional systemd startup.
 - Global DIRECT rules from a text file, automatically reloaded after saving, with optional JavaScript transformations.
 - Manual Mihomo updates with validation and rollback.
@@ -44,16 +45,16 @@ Supports Debian 12+ and Ubuntu 22.04+. Download the matching package and `SHA256
 
 ```bash
 sha256sum --ignore-missing -c SHA256SUMS
-sudo apt install ./clashtx_1.0.0_amd64.deb
-# Use clashtx_1.0.0_arm64.deb on ARM64.
+sudo apt install ./clashtx_1.0.1_amd64.deb
+# Use clashtx_1.0.1_arm64.deb on ARM64.
 sudo clashtx
 ```
 
 For a portable installation:
 
 ```bash
-tar -xzf clashtx_1.0.0_linux_amd64.tar.gz
-cd clashtx_1.0.0_linux_amd64
+tar -xzf clashtx_1.0.1_linux_amd64.tar.gz
+cd clashtx_1.0.1_linux_amd64
 sudo ./clashtx
 ```
 
@@ -70,12 +71,12 @@ sudo clashtx nodes select 'Proxy group' 'Node name'
 sudo clashtx status
 ```
 
-Run `sudo clashtx` to open the TUI. Use `1`–`4` or `Tab` to switch pages, `s/x/R` to start, stop, or restart the core, and `q` to quit. Closing the interface leaves the core running.
+Run `sudo clashtx` in a terminal to open the full-screen TUI. Click tabs and controls or use `1`–`4` to switch pages, `Tab` / `Shift+Tab` to move focus, and `Enter` to activate a control. Use the arrow keys or mouse wheel in tables, `Esc` to close a dialog, and `q` to quit. Closing the interface leaves the core running.
 
-- Subscriptions: `a` adds, `Enter` activates, `u/U` refreshes selected/all, and `d` deletes.
-- Nodes: `[/]` switches groups, `Enter` selects, `t/a` tests selected/all, `m` switches routing mode, and `z` changes sorting.
+- Subscriptions: `a` adds, `e` edits the selected subscription URL, `Enter` on a row activates it, `u/U` refreshes selected/all, and `d` opens the delete confirmation.
+- Nodes: `g` opens the group picker, `Enter` on a row selects the node, `t/a` tests selected/all, and `m/z` opens the routing mode/sort pickers.
 - Proxy: `m` switches System/TUN, `e` edits settings, and `p/o` enables/disables the system proxy.
-- Dashboard: `c` checks for a core update and `u` updates the core.
+- Dashboard: `s/x/R` starts, stops, or restarts the core. `c` checks for a core update and `u` opens the update confirmation.
 
 ## Global DIRECT rules
 
