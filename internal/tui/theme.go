@@ -10,13 +10,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Atom One Dark palette matching the original Python Textual style.tcss.
+// Atom One Dark palette tuned so TrueColor looks crisp while ANSI256/ANSI16 downsampling
+// over SSH (when COLORTERM is unset) maps strictly to neutral dark grays (234-238) instead of navy blue (17).
 var (
-	colScreenBG   = lipgloss.Color("#282c34")
-	colCardBG     = lipgloss.Color("#21252b")
-	colZebraBG    = lipgloss.Color("#262b33")
-	colRowSelBG   = lipgloss.Color("#2c384a")
-	colRowFocusBG = lipgloss.Color("#334663")
+	colScreenBG   = lipgloss.Color("#282a2e")
+	colCardBG     = lipgloss.Color("#1d1f24")
+	colZebraBG    = lipgloss.Color("#24262a")
+	colRowSelBG   = lipgloss.Color("#323b4a")
+	colRowFocusBG = lipgloss.Color("#384252")
 
 	colTextMain   = lipgloss.Color("#abb2bf")
 	colTextBright = lipgloss.Color("#e6edf3")
@@ -44,13 +45,14 @@ var (
 	colDisabledBG  = lipgloss.Color("#323842")
 )
 
-// True-color ANSI background sequences to guarantee 100% opaque rendering on transparent terminals.
+// True-color ANSI background sequences to guarantee 100% opaque rendering on transparent terminals
+// while downsampling cleanly to neutral dark grays on 256-color SSH sessions.
 const (
-	bgScreenSeq   = "\x1b[48;2;40;44;52m"
-	bgCardSeq     = "\x1b[48;2;33;37;43m"
-	bgZebraSeq    = "\x1b[48;2;38;43;51m"
-	bgRowSelSeq   = "\x1b[48;2;44;56;74m"
-	bgRowFocusSeq = "\x1b[48;2;51;70;99m"
+	bgScreenSeq   = "\x1b[48;2;40;42;46m"
+	bgCardSeq     = "\x1b[48;2;29;31;36m"
+	bgZebraSeq    = "\x1b[48;2;36;38;42m"
+	bgRowSelSeq   = "\x1b[48;2;50;59;74m"
+	bgRowFocusSeq = "\x1b[48;2;56;66;82m"
 	sgrReset      = "\x1b[0m"
 )
 
