@@ -87,9 +87,10 @@ cd clashtx_2.0.0_linux_amd64
 # 4. Start the user-mode daemon (no sudo; auto-avoids occupied ports)
 ./clashtx start
 
-# 5. Load shell proxy variables (or persist in ~/.zshrc / ~/.bashrc)
+# 5. Load shell proxy variables and persist into ~/.zshrc or ~/.bashrc
 source ~/.clashtx/config/proxy.env
-./clashtx shell-init >> ~/.zshrc
+./clashtx shell-init >> ~/.zshrc   # Zsh users
+# ./clashtx shell-init >> ~/.bashrc # Bash users
 
 # 6. Probe AI / Codex / GitHub connectivity through the proxy
 ./clashtx check-ai
@@ -97,6 +98,19 @@ source ~/.clashtx/config/proxy.env
 # 7. Open the full-screen bilingual TUI
 ./clashtx
 ```
+
+> [!IMPORTANT]
+> **Persist proxy env in `~/.bashrc` / `~/.zshrc` (and `~/.zshenv` for Remote SSH & Codex Desktop):**
+> Because Portable User Mode uses a non-root `system` proxy rather than kernel `TUN`, terminals and AI tools (`codex`, `claude`, `curl`, `git`, etc.) only route through `clashtx` when `~/.clashtx/config/proxy.env` is loaded:
+> - **Interactive shells**: append `./clashtx shell-init >> ~/.zshrc` (Zsh) or `./clashtx shell-init >> ~/.bashrc` (Bash), then open a new shell or `source` it. You can toggle per-terminal with `clashtx-on` / `clashtx-off`.
+> - **Remote SSH / Codex Desktop (`codex app-server`)**: Remote SSH tools often launch background services in a **non-interactive** shell, which does not read `~/.zshrc` (or exits early in default `~/.bashrc`). For Zsh, also add the snippet below to `~/.zshenv` (for Bash, put it near the top of `~/.bashrc` before the non-interactive `case $-` return, or in `~/.profile`), and restart any already-running remote `app-server`:
+>   ```bash
+>   if [ -f "$HOME/.clashtx/config/proxy.env" ]; then
+>     . "$HOME/.clashtx/config/proxy.env"
+>     # Recommended on mainland China servers to avoid local DNS poisoning via socks5://
+>     unset ALL_PROXY all_proxy
+>   fi
+>   ```
 
 ### Debian / Ubuntu `.deb` Installation (Optional)
 
@@ -116,8 +130,9 @@ Set up ClashTerminalX v2.0.0 in user-mode portable format without sudo:
 2. Add the user's subscription with: ./clashtx subscriptions add "<NAME>" "<SUBSCRIPTION_URL>" and activate it with ./clashtx subscriptions activate "<NAME>".
 3. Apply server-safe direct and AI proxy rules if appropriate: ./clashtx direct preset cn && ./clashtx proxy preset ai.
 4. Start the daemon with ./clashtx start (never use sudo or mode tun unless explicitly requested).
-5. Verify ./clashtx status reports "active": true, ~/.clashtx/config/proxy.env exists, and ./clashtx check-ai succeeds.
-6. Only files under ~/software/clashtx and ~/.clashtx are created or modified.
+5. Persist shell integration into ~/.bashrc or ~/.zshrc (and ~/.zshenv for Zsh Remote SSH / Codex Desktop non-interactive shells, unsetting ALL_PROXY/all_proxy if local DNS is polluted).
+6. Verify ./clashtx status reports "active": true, ~/.clashtx/config/proxy.env exists, and ./clashtx check-ai succeeds.
+7. Only files under ~/software/clashtx, ~/.clashtx, and the user's shell rc files are created or modified.
 ```
 
 ## Project Preview

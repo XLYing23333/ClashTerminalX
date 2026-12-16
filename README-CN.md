@@ -87,9 +87,10 @@ cd clashtx_2.0.0_linux_amd64
 # 4. 免 sudo 启动用户态守护进程（自动避让被占用的本地端口）
 ./clashtx start
 
-# 5. 在当前终端加载代理变量（或永久接入 ~/.zshrc / ~/.bashrc）
+# 5. 在当前终端加载代理变量，并永久写入 ~/.zshrc 或 ~/.bashrc
 source ~/.clashtx/config/proxy.env
-./clashtx shell-init >> ~/.zshrc
+./clashtx shell-init >> ~/.zshrc   # Zsh 用户
+# ./clashtx shell-init >> ~/.bashrc # Bash 用户
 
 # 6. 一键诊断 OpenAI / Codex / Anthropic / GitHub 代理连通性
 ./clashtx check-ai
@@ -97,6 +98,19 @@ source ~/.clashtx/config/proxy.env
 # 7. 打开全屏中英双语 TUI
 ./clashtx
 ```
+
+> [!IMPORTANT]
+> **务必将代理环境变量写入 `~/.bashrc` / `~/.zshrc`（Remote SSH 与 Codex Desktop 建议同时写入 `~/.zshenv`）：**
+> Portable 用户态模式使用免 `sudo` 的 `system` 代理而非内核 `TUN`，终端与 AI 工具（`codex`、`claude`、`curl`、`git` 等）必须加载 `~/.clashtx/config/proxy.env` 才会走代理：
+> - **日常交互终端**：执行 `./clashtx shell-init >> ~/.zshrc`（Zsh）或 `./clashtx shell-init >> ~/.bashrc`（Bash），新开终端自动生效，并可使用 `clashtx-on` / `clashtx-off` 随时开关。
+> - **Remote SSH / Codex Desktop（`codex app-server`）**：Remote SSH 拉起远端后台服务时通常使用**非交互 shell**，不会读取 `~/.zshrc`（默认 `~/.bashrc` 也会在开头的非交互判断处提前返回）。Zsh 用户建议同时将下方片段加入 `~/.zshenv`（Bash 用户加在 `~/.bashrc` 最顶部或 `~/.profile`），如已有旧的远端 `app-server` 进程请重启/重连使其加载新环境：
+>   ```bash
+>   if [ -f "$HOME/.clashtx/config/proxy.env" ]; then
+>     . "$HOME/.clashtx/config/proxy.env"
+>     # 中国大陆服务器建议取消 socks5:// 的 ALL_PROXY，仅走 HTTP/HTTPS 代理的远端 DNS，避免本地 DNS 污染导致 Codex 超时
+>     unset ALL_PROXY all_proxy
+>   fi
+>   ```
 
 ### Debian / Ubuntu `.deb` 安装（可选）
 
@@ -116,8 +130,9 @@ bash -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/XLYing233
 2. 执行 ./clashtx subscriptions add "<NAME>" "<SUBSCRIPTION_URL>" 与 ./clashtx subscriptions activate "<NAME>" 导入并启用用户提供的订阅。
 3. 按需应用服务器直连与 AI 强制代理预设：./clashtx direct preset cn && ./clashtx proxy preset ai。
 4. 直接执行 ./clashtx start 启动用户态守护进程（除非用户明确要求，否则不使用 sudo 或 mode tun）。
-5. 核实 ./clashtx status 返回 "active": true、~/.clashtx/config/proxy.env 已生成，且 ./clashtx check-ai 检查通过。
-6. 以上操作仅创建或修改 ~/software/clashtx 与 ~/.clashtx 下的文件。
+5. 将代理配置写入 ~/.bashrc 或 ~/.zshrc（若使用 Zsh + Remote SSH / Codex Desktop，同时写入 ~/.zshenv 并在国内服务器环境下 unset ALL_PROXY all_proxy）。
+6. 核实 ./clashtx status 返回 "active": true、~/.clashtx/config/proxy.env 已生成，且 ./clashtx check-ai 检查通过。
+7. 以上操作仅创建或修改 ~/software/clashtx、~/.clashtx 及当前用户的 shell 配置文件。
 ```
 
 ## 项目预览
