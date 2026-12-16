@@ -96,8 +96,8 @@ func run(args []string) error {
 		}
 		return webui.Run(a, *host, *port, *password)
 	case "direct":
-		if len(args) != 2 {
-			return errors.New("usage: clashtx direct init|check|reload")
+		if len(args) < 2 {
+			return errors.New("usage: clashtx direct init|check|reload|add ENTRY|remove ENTRY|preset lan|cn")
 		}
 		switch args[1] {
 		case "init":
@@ -108,13 +108,101 @@ func run(args []string) error {
 		case "check":
 			rules, e := a.CheckDirect()
 			if e == nil {
-				printJSON(map[string]any{"path": a.DirectPath(), "rules": rules})
+				printJSON(map[string]any{"path": a.DirectPath(), "rules": rules, "no_proxy": a.DirectNoProxyEntries()})
 			}
 			return e
 		case "reload":
 			return a.ReloadDirect()
+		case "add":
+			if len(args) != 3 {
+				return errors.New("usage: clashtx direct add ENTRY")
+			}
+			return a.AddDirectEntry(args[2])
+		case "remove":
+			if len(args) != 3 {
+				return errors.New("usage: clashtx direct remove ENTRY")
+			}
+			return a.RemoveDirectEntry(args[2])
+		case "preset":
+			if len(args) != 3 {
+				return errors.New("usage: clashtx direct preset lan|cn")
+			}
+			items, e := a.ApplyDirectPreset(args[2])
+			if e == nil {
+				printJSON(map[string]any{"path": a.DirectPath(), "preset": args[2], "added": items})
+			}
+			return e
 		}
-		return errors.New("usage: clashtx direct init|check|reload")
+		return errors.New("usage: clashtx direct init|check|reload|add ENTRY|remove ENTRY|preset lan|cn")
+	case "proxy":
+		if len(args) < 2 {
+			return errors.New("usage: clashtx proxy init|check|reload|add ENTRY|remove ENTRY|preset ai")
+		}
+		switch args[1] {
+		case "init":
+			if e = a.InitProxyList(); e == nil {
+				fmt.Println(a.ProxyListPath())
+			}
+			return e
+		case "check":
+			rules, e := a.CheckProxyList()
+			if e == nil {
+				printJSON(map[string]any{"path": a.ProxyListPath(), "rules": rules})
+			}
+			return e
+		case "reload":
+			return a.ReloadDirect()
+		case "add":
+			if len(args) != 3 {
+				return errors.New("usage: clashtx proxy add ENTRY")
+			}
+			return a.AddProxyEntry(args[2])
+		case "remove":
+			if len(args) != 3 {
+				return errors.New("usage: clashtx proxy remove ENTRY")
+			}
+			return a.RemoveProxyEntry(args[2])
+		case "preset":
+			if len(args) != 3 {
+				return errors.New("usage: clashtx proxy preset ai")
+			}
+			items, e := a.ApplyProxyPreset(args[2])
+			if e == nil {
+				printJSON(map[string]any{"path": a.ProxyListPath(), "preset": args[2], "added": items})
+			}
+			return e
+		}
+		return errors.New("usage: clashtx proxy init|check|reload|add ENTRY|remove ENTRY|preset ai")
+	case "check-ai":
+		probes, e := a.CheckAI()
+		if e == nil {
+			printJSON(probes)
+		}
+		return e
+	case "shell-init":
+		exe, _ := os.Executable()
+		binDir := filepath.Dir(exe)
+		envPath := filepath.Join(store.Paths.Config, "proxy.env")
+		fmt.Printf(`# ClashTerminalX user-mode shell integration (Bash / Zsh)
+export PATH=%s:"$PATH"
+clashtx-on() {
+  if [ -f %s ]; then
+    . %s
+    echo "ClashTX proxy enabled ($https_proxy)"
+  else
+    echo "proxy.env not found; run: clashtx start" >&2
+    return 1
+  fi
+}
+clashtx-off() {
+  unset http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY no_proxy NO_PROXY
+  echo "ClashTX proxy disabled in current shell"
+}
+if [ -f %s ]; then
+  . %s
+fi
+`, shellQuote(binDir), shellQuote(envPath), shellQuote(envPath), shellQuote(envPath), shellQuote(envPath))
+		return nil
 	case "core":
 		if len(args) != 2 {
 			return errors.New("usage: clashtx core check-update|update")
@@ -254,21 +342,24 @@ func run(args []string) error {
 func exists(path string) bool    { _, e := os.Stat(path); return e == nil }
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 func help() {
-	fmt.Printf(`ClashTerminalX %s — Mihomo
-Usage: sudo clashtx [--home PATH] [command]
-No command opens the TUI.
-  start | stop | restart | status      Core lifecycle
+	fmt.Printf(`ClashTerminalX %s — Mihomo (User-Mode Portable Ready)
+Usage: clashtx [--home PATH] [command]
+No command opens the TUI (no sudo required for daily system-proxy mode).
+  start | stop | restart | status      Core lifecycle (user-mode by default)
   ui [--host HOST] [--port PORT] [--password PASSWORD]
-  mode system|tun                    Network mode
+  mode system|tun                    Network mode (tun requires sudo)
   subscriptions list|add NAME URL|activate NAME|refresh NAME|refresh-all|delete NAME
   nodes list|select GROUP NODE|test NODE|test-all
-  autostart enable [--web]|disable|status
+  direct init|check|reload|add ENTRY|remove ENTRY|preset lan|cn
+  proxy  init|check|reload|add ENTRY|remove ENTRY|preset ai
+  check-ai                           Probe OpenAI / Codex / Anthropic / GitHub via proxy
+  shell-init                         Print Bash/Zsh integration snippet (PATH + proxy.env)
   source                             Shell proxy loading command
+  autostart enable [--web]|disable|status   System systemd autostart (requires sudo)
   logs clean                         Clear bounded core logs
-  direct init|check|reload           Create, validate or reload direct.txt
   core check-update|update           Check or update Mihomo
   doctor | version | help
   migrate --from /path/to/.runtime
-Data defaults to the sudo caller's ~/.clashtx; root uses /root/.clashtx.
+Data defaults to ~/.clashtx (no global install or sudo required for portable user mode).
 `, app.Version)
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -42,6 +43,7 @@ type Config struct {
 	MixedPort          int               `json:"mixed_port"`
 	ExternalController string            `json:"external_controller"`
 	Secret             string            `json:"secret"`
+	Language           string            `json:"language,omitempty"`
 	MigrationWarnings  []string          `json:"migration_warnings"`
 }
 type State struct {
@@ -117,14 +119,18 @@ func NewStore(owner Owner, home string) (*Store, error) {
 		}
 	}
 	err = s.Transaction(func() error {
+		isNew := !fileExists(p.ConfigFile)
 		c, e := s.loadConfig()
 		if e != nil {
 			return e
 		}
-		if !fileExists(p.ConfigFile) {
+		if isNew {
 			if e = s.ensureDirectFile(); e != nil {
 				return e
 			}
+			c.MixedPort = pickFreeLoopbackPort(c.MixedPort, c.MixedPort+100)
+			ctrlPort := pickFreeLoopbackPort(19090, 19190)
+			c.ExternalController = net.JoinHostPort("127.0.0.1", strconv.Itoa(ctrlPort))
 		}
 		if c.Secret == "" {
 			c.Secret = randomToken(32)
@@ -169,8 +175,19 @@ func randomToken(n int) string {
 	}
 	return hex.EncodeToString(b)
 }
+func pickFreeLoopbackPort(start, limit int) int {
+	for port := start; port <= limit; port++ {
+		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		if err == nil {
+			_ = l.Close()
+			return port
+		}
+	}
+	return start
+}
+
 func Defaults() Config {
-	return Config{Subscriptions: []Subscription{}, ProxyMode: "rule", SortMode: "latency", SelectedNodes: map[string]string{}, SystemProxyHost: "127.0.0.1", SystemProxyNoProxy: "localhost,127.0.0.1", NetworkMode: "system", MixedPort: 7897, ExternalController: "127.0.0.1:19090", MigrationWarnings: []string{}}
+	return Config{Subscriptions: []Subscription{}, ProxyMode: "rule", SortMode: "latency", SelectedNodes: map[string]string{}, SystemProxyEnabled: true, SystemProxyHost: "127.0.0.1", SystemProxyNoProxy: "localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16", NetworkMode: "system", MixedPort: 7897, ExternalController: "127.0.0.1:19090", MigrationWarnings: []string{}}
 }
 func (s *Store) Transaction(fn func() error) error {
 	s.mu.Lock()

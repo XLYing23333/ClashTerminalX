@@ -9,9 +9,6 @@ import (
 )
 
 func (a *App) Migrate(from string) error {
-	if e := requireRoot(); e != nil {
-		return e
-	}
 	from, e := filepath.Abs(from)
 	if e != nil {
 		return e

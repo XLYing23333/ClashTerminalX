@@ -143,7 +143,7 @@ func TestScriptTimeoutAndManagedFields(t *testing.T) {
 	}
 	var v map[string]any
 	yaml.Unmarshal(b, &v)
-	if v["secret"] != c.Secret || v["external-controller"] != c.ExternalController || v["log-level"] != "warning" || v["mixed-port"] != 7897 {
+	if v["secret"] != c.Secret || v["external-controller"] != c.ExternalController || v["log-level"] != "warning" || v["mixed-port"] != c.MixedPort {
 		t.Fatalf("script changed managed fields: %v", v)
 	}
 	if v["tun"].(map[string]any)["enable"] != false {
@@ -157,9 +157,6 @@ func TestScriptTimeoutAndManagedFields(t *testing.T) {
 	}
 }
 func TestSubscriptionValidationRollback(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("root mutation interface")
-	}
 	a := testApp(t)
 	payload := "proxies: []\nrules: ['MATCH,DIRECT']\n"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, payload) }))
@@ -209,6 +206,37 @@ func TestProxyShellQuotingAndTunMutualExclusion(t *testing.T) {
 	}
 	if fileExists(filepath.Join(a.Store.Paths.Config, "proxy.env")) {
 		t.Fatal("TUN retained proxy env")
+	}
+}
+
+func TestNonRootUserModeAllowsSystemRejectsTunAndAvoidsPortConflict(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("non-root user mode test")
+	}
+	a := testApp(t)
+	if a.HasSystemd() {
+		t.Fatal("non-root user mode must not use system systemd")
+	}
+	if err := a.SetNetwork("system"); err != nil {
+		t.Fatalf("non-root system mode failed: %v", err)
+	}
+	if err := a.SetNetwork("tun"); err == nil {
+		t.Fatal("non-root TUN mode should be rejected")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:7897")
+	if err == nil {
+		defer ln.Close()
+		u, _ := user.Current()
+		uid, _ := strconv.Atoi(u.Uid)
+		gid, _ := strconv.Atoi(u.Gid)
+		s2, err := NewStore(Owner{uid, gid, u.Username, u.HomeDir}, filepath.Join(t.TempDir(), "fresh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c2, _ := s2.Config()
+		if c2.MixedPort == 7897 {
+			t.Fatal("fresh store did not avoid occupied port 7897")
+		}
 	}
 }
 func TestBoundedLogAndClean(t *testing.T) {
@@ -265,9 +293,6 @@ func TestIdentityAndListener(t *testing.T) {
 	}
 }
 func TestMigratePreservesSource(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("root migration")
-	}
 	a := testApp(t)
 	from := t.TempDir()
 	os.MkdirAll(filepath.Join(from, "config", "subscriptions"), 0700)

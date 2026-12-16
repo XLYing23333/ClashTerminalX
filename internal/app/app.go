@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,9 +101,6 @@ func (a *App) API(method, path string, body, out any) error {
 	return a.APIWith(c, method, path, body, out, 15*time.Second)
 }
 func (a *App) Update(change func(*Config) error) error {
-	if e := requireRoot(); e != nil {
-		return e
-	}
 	unlock, e := a.Store.Lock(".operation.lock")
 	if e != nil {
 		return e
@@ -218,9 +216,6 @@ func (a *App) SaveSubscription(name, rawURL string) error {
 	rawURL = strings.TrimSpace(rawURL)
 	if name == "" {
 		return errors.New("subscription name is required")
-	}
-	if e := requireRoot(); e != nil {
-		return e
 	}
 	b, e := a.Download(rawURL)
 	if e != nil {
@@ -391,7 +386,7 @@ func (a *App) Dashboard() map[string]any {
 			node = keys[0] + " -> " + c.SelectedNodes[keys[0]]
 		}
 	}
-	return map[string]any{"active": a.Active(), "installed": fileExists(a.CorePath()), "mode": c.ProxyMode, "network_mode": c.NetworkMode, "proxy_host": c.SystemProxyHost, "proxy_port": c.MixedPort, "subscription": c.ActiveSubscription, "node": node, "core_version": a.CoreVersion()}
+	return map[string]any{"active": a.Active(), "installed": fileExists(a.CorePath()), "mode": c.ProxyMode, "network_mode": c.NetworkMode, "proxy_host": c.SystemProxyHost, "proxy_port": c.MixedPort, "subscription": c.ActiveSubscription, "node": node, "core_version": a.CoreVersion(), "language": c.Language}
 }
 func (a *App) Traffic() map[string]int {
 	v := map[string]int{"up": 0, "down": 0}
@@ -443,12 +438,17 @@ func (a *App) SyncProxy(c Config) error {
 	}
 	httpURL := "http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(c.MixedPort))
 	socksURL := "socks5://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(c.MixedPort))
-	values := map[string]string{"http_proxy": httpURL, "https_proxy": httpURL, "all_proxy": socksURL, "HTTP_PROXY": httpURL, "HTTPS_PROXY": httpURL, "ALL_PROXY": socksURL, "no_proxy": c.SystemProxyNoProxy, "NO_PROXY": c.SystemProxyNoProxy}
+	noProxy := mergeNoProxy(c.SystemProxyNoProxy, a.DirectNoProxyEntries())
+	values := map[string]string{"http_proxy": httpURL, "https_proxy": httpURL, "all_proxy": socksURL, "HTTP_PROXY": httpURL, "HTTPS_PROXY": httpURL, "ALL_PROXY": socksURL, "no_proxy": noProxy, "NO_PROXY": noProxy}
 	var b strings.Builder
 	for _, k := range []string{"http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "no_proxy", "NO_PROXY"} {
 		fmt.Fprintf(&b, "export %s=%s\n", k, quoteShell(values[k]))
 	}
-	if e := a.Store.AtomicWrite(p, []byte(b.String())); e != nil {
+	desired := []byte(b.String())
+	if existing, err := ReadRegular(p, 1<<20); err == nil && bytes.Equal(existing, desired) {
+		return nil
+	}
+	if e := a.Store.AtomicWrite(p, desired); e != nil {
 		return e
 	}
 	a.gnome(c, true)
@@ -465,7 +465,13 @@ func (a *App) gnome(c Config, enable bool) {
 	run := func(args ...string) {
 		ctx, cancel := timeoutContext(2 * time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(ctx, "runuser", append([]string{"-u", a.Store.Owner.Name, "--", "env", "XDG_RUNTIME_DIR=/run/user/" + uid, "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + uid + "/bus", "gsettings"}, args...)...)
+		var cmd *exec.Cmd
+		if os.Geteuid() == 0 {
+			cmd = exec.CommandContext(ctx, "runuser", append([]string{"-u", a.Store.Owner.Name, "--", "env", "XDG_RUNTIME_DIR=/run/user/" + uid, "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/" + uid + "/bus", "gsettings"}, args...)...)
+		} else {
+			cmd = exec.CommandContext(ctx, "gsettings", args...)
+			cmd.Env = append(os.Environ(), "XDG_RUNTIME_DIR=/run/user/"+uid, "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"+uid+"/bus")
+		}
 		_ = cmd.Run()
 	}
 	mode := "none"
@@ -532,6 +538,12 @@ func (a *App) SetSort(mode string) error {
 func (a *App) SetGroup(group string) error {
 	return a.Store.Edit(func(c *Config) error { c.ActiveNodeGroup = &group; return nil })
 }
+func (a *App) SetLanguage(lang string) error {
+	if lang != "en" && lang != "zh" {
+		return errors.New("language must be en or zh")
+	}
+	return a.Store.Edit(func(c *Config) error { c.Language = lang; return nil })
+}
 func (a *App) Enabled(kind string) bool {
 	if !a.HasSystemd() {
 		return false
@@ -551,9 +563,106 @@ func (a *App) GnomeMode() any {
 	if _, e := exec.LookPath("gsettings"); e != nil {
 		return nil
 	}
-	b, e := commandOutput(2*time.Second, "runuser", "-u", a.Store.Owner.Name, "--", "env", "XDG_RUNTIME_DIR=/run/user/"+uid, "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"+uid+"/bus", "gsettings", "get", "org.gnome.system.proxy", "mode")
+	var b []byte
+	var e error
+	if os.Geteuid() == 0 {
+		b, e = commandOutput(2*time.Second, "runuser", "-u", a.Store.Owner.Name, "--", "env", "XDG_RUNTIME_DIR=/run/user/"+uid, "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"+uid+"/bus", "gsettings", "get", "org.gnome.system.proxy", "mode")
+	} else {
+		ctx, cancel := timeoutContext(2 * time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "gsettings", "get", "org.gnome.system.proxy", "mode")
+		cmd.Env = append(os.Environ(), "XDG_RUNTIME_DIR=/run/user/"+uid, "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/"+uid+"/bus")
+		b, e = cmd.Output()
+	}
 	if e != nil {
 		return nil
 	}
 	return strings.Trim(strings.TrimSpace(string(b)), "'")
+}
+
+func mergeNoProxy(base string, extra []string) string {
+	parts := []string{}
+	seen := map[string]bool{}
+	for _, item := range strings.Split(base, ",") {
+		item = strings.TrimSpace(item)
+		if item != "" && !seen[item] {
+			seen[item] = true
+			parts = append(parts, item)
+		}
+	}
+	for _, item := range extra {
+		item = strings.TrimSpace(item)
+		if item != "" && !seen[item] {
+			seen[item] = true
+			parts = append(parts, item)
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+type AIProbe struct {
+	Name       string `json:"name"`
+	URL        string `json:"url"`
+	OK         bool   `json:"ok"`
+	StatusCode int    `json:"status_code,omitempty"`
+	LatencyMs  int64  `json:"latency_ms"`
+	Error      string `json:"error,omitempty"`
+}
+
+func (a *App) CheckAI() ([]AIProbe, error) {
+	c, e := a.Store.Config()
+	if e != nil {
+		return nil, e
+	}
+	var proxyFunc func(*http.Request) (*url.URL, error)
+	if c.NetworkMode != "tun" {
+		u, err := url.Parse("http://" + net.JoinHostPort(c.SystemProxyHost, strconv.Itoa(c.MixedPort)))
+		if err != nil {
+			return nil, err
+		}
+		proxyFunc = http.ProxyURL(u)
+	}
+	targets := []struct {
+		name, targetURL string
+		okCodes         map[int]bool
+	}{
+		{"OpenAI API", "https://api.openai.com/v1/models", map[int]bool{200: true, 401: true}},
+		{"Codex Backend", "https://chatgpt.com/backend-api/codex/responses", map[int]bool{200: true, 401: true, 405: true}},
+		{"Anthropic API", "https://api.anthropic.com/v1/messages", map[int]bool{200: true, 400: true, 401: true, 405: true}},
+		{"GitHub", "https://api.github.com", map[int]bool{200: true, 301: true, 302: true, 403: true}},
+	}
+	results := make([]AIProbe, len(targets))
+	var wg sync.WaitGroup
+	for i, tgt := range targets {
+		wg.Add(1)
+		go func(idx int, name, targetURL string, okCodes map[int]bool) {
+			defer wg.Done()
+			start := time.Now()
+			tr := &http.Transport{Proxy: proxyFunc, DialContext: (&net.Dialer{Timeout: 6 * time.Second}).DialContext, TLSHandshakeTimeout: 6 * time.Second}
+			client := &http.Client{Transport: tr, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+			defer tr.CloseIdleConnections()
+			req, err := http.NewRequest("HEAD", targetURL, nil)
+			if err != nil {
+				results[idx] = AIProbe{Name: name, URL: targetURL, LatencyMs: time.Since(start).Milliseconds(), Error: err.Error()}
+				return
+			}
+			req.Header.Set("User-Agent", "ClashTerminalX/"+Version)
+			res, err := client.Do(req)
+			ms := time.Since(start).Milliseconds()
+			if err != nil {
+				results[idx] = AIProbe{Name: name, URL: targetURL, LatencyMs: ms, Error: err.Error()}
+				return
+			}
+			io.Copy(io.Discard, res.Body)
+			res.Body.Close()
+			ok := okCodes[res.StatusCode]
+			errMsg := ""
+			if !ok {
+				errMsg = fmt.Sprintf("HTTP %d (region blocked or proxy error)", res.StatusCode)
+			}
+			results[idx] = AIProbe{Name: name, URL: targetURL, OK: ok, StatusCode: res.StatusCode, LatencyMs: ms, Error: errMsg}
+		}(i, tgt.name, tgt.targetURL, tgt.okCodes)
+	}
+	wg.Wait()
+	return results, nil
 }

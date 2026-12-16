@@ -196,6 +196,7 @@ func (a *App) Generate(c Config, override map[string]any) ([]byte, error) {
 	if e := a.applyDirect(v); e != nil {
 		return nil, e
 	}
+	filterInfoNodes(v)
 	tun, _ := v["tun"].(map[string]any)
 	if tun == nil {
 		tun = map[string]any{}
@@ -234,6 +235,46 @@ func (a *App) validateWithCore(core string, b []byte) error {
 	}
 	return nil
 }
+func filterInfoNodes(v map[string]any) {
+	groups, _ := v["proxy-groups"].([]any)
+	for _, item := range groups {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		typ, _ := m["type"].(string)
+		switch strings.ToLower(typ) {
+		case "url-test", "fallback", "load-balance":
+		default:
+			continue
+		}
+		raw, ok := m["proxies"].([]any)
+		if !ok || len(raw) == 0 {
+			continue
+		}
+		kept := make([]any, 0, len(raw))
+		for _, entry := range raw {
+			name, ok := entry.(string)
+			if !ok || isInfoNode(name) {
+				continue
+			}
+			kept = append(kept, entry)
+		}
+		if len(kept) > 0 {
+			m["proxies"] = kept
+		}
+	}
+}
+
+func isInfoNode(node string) bool {
+	for _, marker := range []string{"剩余流量", "距离下次", "套餐到期", "请立即", "更新于", "邀请", "官网", "过期", "重置"} {
+		if strings.Contains(node, marker) {
+			return true
+		}
+	}
+	return false
+}
+
 func subscriptionURL(raw string) error {
 	u, e := url.Parse(raw)
 	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

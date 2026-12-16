@@ -161,9 +161,6 @@ func TestDirectRejectsSpecialFiles(t *testing.T) {
 	}
 }
 func TestDirectWatchAndValidationRollback(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("root mutation")
-	}
 	a := testApp(t)
 	c, _ := a.Store.Config()
 	before, e := a.Generate(c, nil)
@@ -203,4 +200,78 @@ func TestDirectWatchAndValidationRollback(t *testing.T) {
 	os.Remove(a.DirectPath())
 	wait(func(b []byte) bool { return !strings.Contains(string(b), "DOMAIN-SUFFIX,example.com,DIRECT") })
 	cancel()
+}
+
+func TestDirectExtendedSyntaxProxyListAndInfoNodeFilter(t *testing.T) {
+	rules, err := ParseDirect([]byte("=exact.example.com\n~tsinghua\n@geosite:cn\n@geoip:private\n10.0.0.0/8\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"DOMAIN,exact.example.com,DIRECT",
+		"DOMAIN-KEYWORD,tsinghua,DIRECT",
+		"GEOSITE,cn,DIRECT",
+		"GEOIP,private,DIRECT,no-resolve",
+		"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+	}
+	if !slices.Equal(rules, want) {
+		t.Fatalf("got %v, want %v", rules, want)
+	}
+
+	a := testApp(t)
+	if err := os.WriteFile(a.DirectPath(), []byte("tsinghua.edu.cn\n=mirror.local\n10.0.0.0/8\n@geosite:cn\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.ProxyListPath(), []byte("openai.com\nchatgpt.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := a.Store.Config()
+	v := map[string]any{
+		"proxy-groups": []any{
+			map[string]any{"name": "MainProxy", "type": "select", "proxies": []any{"NodeA"}},
+			map[string]any{"name": "故障转移", "type": "fallback", "proxies": []any{"剩余流量：706 GB", "NodeA"}},
+		},
+		"rules": []any{"MATCH,MainProxy"},
+	}
+	b, err := a.Generate(c, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := yaml.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	gotRules, _ := stringList(got["rules"], "rules")
+	wantRules := []string{
+		"DOMAIN-SUFFIX,tsinghua.edu.cn,DIRECT",
+		"DOMAIN,mirror.local,DIRECT",
+		"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
+		"GEOSITE,cn,DIRECT",
+		"DOMAIN-SUFFIX,openai.com,MainProxy",
+		"DOMAIN-SUFFIX,chatgpt.com,MainProxy",
+		"MATCH,MainProxy",
+	}
+	if !slices.Equal(gotRules, wantRules) {
+		t.Fatalf("rules mismatch:\ngot:  %v\nwant: %v", gotRules, wantRules)
+	}
+	// Verify info node was filtered from fallback group
+	groups := got["proxy-groups"].([]any)
+	fb := groups[1].(map[string]any)
+	fbProxies, _ := stringList(fb["proxies"], "proxies")
+	if !slices.Equal(fbProxies, []string{"NodeA"}) {
+		t.Fatalf("info node not filtered from fallback group: %v", fbProxies)
+	}
+	// Verify direct.txt entries sync into proxy.env NO_PROXY
+	c.SystemProxyEnabled = true
+	if err := a.SyncProxy(c); err != nil {
+		t.Fatal(err)
+	}
+	envBytes, err := os.ReadFile(filepath.Join(a.Store.Paths.Config, "proxy.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	envText := string(envBytes)
+	if !strings.Contains(envText, ".tsinghua.edu.cn") || !strings.Contains(envText, "mirror.local") || !strings.Contains(envText, "10.0.0.0/8") {
+		t.Fatalf("proxy.env missing direct.txt NO_PROXY entries: %s", envText)
+	}
 }

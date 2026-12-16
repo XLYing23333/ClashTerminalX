@@ -62,9 +62,6 @@ func TestCoreDigestAndUnpackBounds(t *testing.T) {
 	}
 }
 func TestCoreReleaseMetadataAndStoppedUpdate(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("root update")
-	}
 	a := testApp(t)
 	a.managedDir = filepath.Join(t.TempDir(), "cores")
 	old := filepath.Join(t.TempDir(), "old-core")

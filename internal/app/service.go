@@ -19,7 +19,13 @@ import (
 
 func requireRoot() error {
 	if os.Geteuid() != 0 {
-		return errors.New("run this command with sudo clashtx")
+		return errors.New("this operation requires root (run with sudo clashtx)")
+	}
+	return nil
+}
+func requireTunRoot(c Config) error {
+	if c.NetworkMode == "tun" && os.Geteuid() != 0 {
+		return errors.New("TUN mode requires root (run with sudo ./clashtx) or switch to system mode: ./clashtx mode system")
 	}
 	return nil
 }
@@ -27,6 +33,9 @@ func (a *App) Unit(kind string) string {
 	return fmt.Sprintf("clashtx-%s@%d.service", kind, a.Store.Owner.UID)
 }
 func (a *App) HasSystemd() bool {
+	if os.Geteuid() != 0 {
+		return false
+	}
 	if fileExists(filepath.Join(a.Root, "lib/mihomo")) {
 		return false
 	}
@@ -150,7 +159,13 @@ func (a *App) start() error {
 		if e != nil {
 			return e
 		}
-		cmd := exec.Command(exe, "--owner-uid", strconv.Itoa(a.Store.Owner.UID), "--home", a.Store.Paths.Home, "daemon")
+		var daemonArgs []string
+		if os.Geteuid() == 0 {
+			daemonArgs = []string{"--owner-uid", strconv.Itoa(a.Store.Owner.UID), "--home", a.Store.Paths.Home, "daemon"}
+		} else {
+			daemonArgs = []string{"--home", a.Store.Paths.Home, "daemon"}
+		}
+		cmd := exec.Command(exe, daemonArgs...)
 		cmd.Env = append(os.Environ(), "CLASHTX_CONFIG_DIR="+a.Store.Paths.Config, "CLASHTX_DATA_DIR="+a.Store.Paths.Data, "CLASHTX_CACHE_DIR="+a.Store.Paths.Cache)
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 		f, e := os.OpenFile(os.DevNull, os.O_WRONLY, 0600)
@@ -169,6 +184,9 @@ func (a *App) start() error {
 	if e = a.WaitReady(15 * time.Second); e != nil {
 		_ = a.stop()
 		return e
+	}
+	if c, e := a.Store.Config(); e == nil {
+		_ = a.SyncProxy(c)
 	}
 	return nil
 }
@@ -194,7 +212,9 @@ func (a *App) stop() error {
 	if e != nil {
 		return e
 	}
-	runnerOK := identityMatches(r.Runner) && r.Runner.UID == os.Geteuid() && samePath(r.Runner.Exe, exe) && argument(r.Runner.Args, "--owner-uid") == strconv.Itoa(a.Store.Owner.UID) && (argument(r.Runner.Args, "--home") == a.Store.Paths.Home || argument(r.Runner.Args, "--home") == "" && a.Store.Paths.Home == filepath.Join(a.Store.Owner.Home, ".clashtx"))
+	ownerArg := argument(r.Runner.Args, "--owner-uid")
+	ownerMatch := ownerArg == strconv.Itoa(a.Store.Owner.UID) || (os.Geteuid() != 0 && ownerArg == "")
+	runnerOK := identityMatches(r.Runner) && r.Runner.UID == os.Geteuid() && samePath(r.Runner.Exe, exe) && ownerMatch && (argument(r.Runner.Args, "--home") == a.Store.Paths.Home || argument(r.Runner.Args, "--home") == "" && a.Store.Paths.Home == filepath.Join(a.Store.Owner.Home, ".clashtx"))
 	hasDaemon := false
 	for _, arg := range r.Runner.Args {
 		if arg == "daemon" {
@@ -224,8 +244,12 @@ func (a *App) stop() error {
 	return os.Remove(a.Store.Paths.PID)
 }
 func (a *App) Service(action string) error {
-	if e := requireRoot(); e != nil {
-		return e
+	if c, e := a.Store.Config(); e == nil {
+		if action != "stop" {
+			if e := requireTunRoot(c); e != nil {
+				return e
+			}
+		}
 	}
 	unlock, e := a.Store.Lock(".operation.lock")
 	if e != nil {
@@ -265,8 +289,10 @@ func (a *App) Daemon() (err error) {
 	// Linux parent-death signals follow the creating thread. Keep it alive with the runner.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	if e := requireRoot(); e != nil {
-		return e
+	if c, e := a.Store.Config(); e == nil {
+		if e := requireTunRoot(c); e != nil {
+			return e
+		}
 	}
 	log := &BoundedLog{Store: a.Store}
 	if e := log.Prune(); e != nil {

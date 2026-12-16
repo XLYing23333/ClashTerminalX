@@ -134,3 +134,45 @@ func TestDeleteSubscriptionRequiresConfirmation(t *testing.T) {
 		t.Fatal("Enter on the default Cancel control must cancel deletion")
 	}
 }
+
+func TestRulesTabAndThreeRowButtonsHitTest(t *testing.T) {
+	m := &model{width: 100, height: 30, focus: "tab-0", ruleKind: "direct"}
+	m.data.dashboard = map[string]any{"active": false, "mode": "rule", "network_mode": "system", "proxy_host": "127.0.0.1", "proxy_port": 7897}
+	m.data.directEntries = []string{"10.0.0.0/8", "@geosite:cn"}
+	m.data.proxyEntries = []string{"openai.com", "chatgpt.com"}
+
+	// Verify 3-row solid Start button renders with height == 3 on normal terminal
+	f := m.frame()
+	foundStart := false
+	for _, h := range f.body.hits {
+		if h.id == "start" {
+			foundStart = true
+			if h.bottom-h.row != 2 {
+				t.Fatalf("expected 3-row solid button for Start, got row=%d bottom=%d", h.row, h.bottom)
+			}
+		}
+	}
+	if !foundStart {
+		t.Fatal("Start button not found on Dashboard")
+	}
+
+	// Switch to Rules tab (5th tab) and toggle between DIRECT and PROXY lists
+	clickControl(t, m, "tab-4")
+	if m.page != rulesPage {
+		t.Fatalf("expected rulesPage, got %v", m.page)
+	}
+	assertVisible(t, m, "@geosite:cn")
+	// Toggle language via en/文 button
+	clickControl(t, m, "tab-0")
+	clickControl(t, m, "toggle-lang")
+	if !m.isZH() {
+		t.Fatal("toggle-lang did not switch to zh")
+	}
+	assertVisible(t, m, "仪表盘")
+	assertVisible(t, m, "启动")
+	clickControl(t, m, "toggle-lang")
+	if m.isZH() {
+		t.Fatal("second toggle-lang did not switch back to en")
+	}
+	assertVisible(t, m, "Dashboard")
+}

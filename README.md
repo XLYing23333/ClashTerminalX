@@ -1,201 +1,255 @@
-<div align="center">
-
-<img src="asset/Bar.png" alt="ClashTerminalX — clashtx" width="960" />
-
-# ClashTerminalX
-
-<p>A terminal-first Mihomo manager · CLI: <code>clashtx</code></p>
-
-<p>
-  <img src="https://img.shields.io/badge/Linux-Debian%20%2F%20Ubuntu-334155?logo=linux&amp;logoColor=white" alt="Linux Debian / Ubuntu" />
-  <img src="https://img.shields.io/badge/arch-AMD64%20%7C%20ARM64-2563EB" alt="Architecture AMD64 | ARM64" />
-  <img src="https://img.shields.io/badge/license-GPL--3.0-F59E0B" alt="License GPL-3.0" />
+<p align="center">
+  <img src="asset/Bar.png" alt="ClashTerminalX banner — terminal-first Mihomo manager for Linux" width="880" />
 </p>
 
-**English** | [简体中文](README-CN.md)
+<h1 align="center">ClashTerminalX</h1>
 
-</div>
+<p align="center">
+  <strong>Terminal-first, user-mode Mihomo manager for Linux (TUI · Web UI · CLI)</strong>
+</p>
 
-## Features
+<p align="center">
+  <img src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&amp;logoColor=white" alt="Go 1.27" />
+  <img src="https://img.shields.io/badge/Linux-Debian%20%2F%20Ubuntu-334155?logo=linux&amp;logoColor=white" alt="Linux Debian and Ubuntu" />
+  <img src="https://img.shields.io/badge/Arch-AMD64%20%7C%20ARM64-2563EB" alt="AMD64 and ARM64" />
+  <img src="https://img.shields.io/github/v/release/XLYing23333/ClashTerminalX?color=16A34A" alt="Latest Release" />
+  <img src="https://img.shields.io/badge/License-GPL--3.0-F59E0B" alt="GPL-3.0 License" />
+</p>
 
-ClashTerminalX manages Mihomo on Linux through a terminal interface, a Web interface, and a CLI.
+<p align="center">
+  <strong>English</strong> · <a href="README-CN.md">简体中文</a> · <a href="https://github.com/XLYing23333/ClashTerminalX/releases">Releases</a> · <a href="docs/RELEASING.md">Releasing</a>
+</p>
 
-- Full-screen terminal controls for Mihomo, with mouse and keyboard navigation, editable forms, and scrollable tables.
-- YAML subscriptions, proxy groups, node selection, concurrent latency tests, and live traffic charts.
-- System proxy, TUN, and optional systemd startup.
-- Global DIRECT and Fake-IP exclusions from a text file, automatically reloaded after saving, with optional JavaScript transformations.
-- Manual Mihomo updates with validation and rollback.
-- AMD64 and ARM64 packages with the core and GeoData included; bounded background logs.
+---
 
-## Screenshots
+**ClashTerminalX** (`clashtx`) is a standalone Go manager for [Mihomo](https://github.com/MetaCubeX/mihomo) on Linux, built for both personal workstations and shared compute / GPU servers accessed over Remote SSH. It ships with a bundled Mihomo core and GeoData (`geoip.metadb`, `geosite.dat`), requiring no external language runtime.
 
-![Web dashboard](asset/img-webui-go-dashboard.png)
+In its default **Portable User Mode**, `clashtx` runs entirely as an unprivileged user without `sudo` or global installation, automatically selects free loopback ports to avoid multi-user conflicts, syncs `direct.txt` rules into `NO_PROXY` and Fake-IP filters, and provides a full-screen bilingual (`EN / 中文`) Atom One Dark TUI alongside a Web UI and CLI. Privileged **TUN mode** and system-wide `systemd` autostart remain available when explicitly invoked with `sudo`.
 
-![Node management](asset/img-webui-go.png)
+## Latest Release
 
-## Installation
+The latest release is **[v2.0.0](https://github.com/XLYing23333/ClashTerminalX/releases/tag/v2.0.0)**, providing AMD64 and ARM64 **Portable Tarballs** (recommended for shared servers and non-root usage), **Debian/Ubuntu `.deb` packages**, source archives, and `SHA256SUMS`.
 
-Install the latest release with the matching architecture and verify its SHA256 checksum:
+### Download with `wget` (v2.0.0)
+
+**Portable package (Recommended · No `sudo` / No global install):**
 
 ```bash
+# Linux AMD64
+wget -O clashtx_2.0.0_linux_amd64.tar.gz \
+  https://github.com/XLYing23333/ClashTerminalX/releases/download/v2.0.0/clashtx_2.0.0_linux_amd64.tar.gz
+
+# Linux ARM64
+wget -O clashtx_2.0.0_linux_arm64.tar.gz \
+  https://github.com/XLYing23333/ClashTerminalX/releases/download/v2.0.0/clashtx_2.0.0_linux_arm64.tar.gz
+
+# Checksums (optional verification)
+wget -O SHA256SUMS \
+  https://github.com/XLYing23333/ClashTerminalX/releases/download/v2.0.0/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+```
+
+**Debian / Ubuntu `.deb` package (Optional global install):**
+
+```bash
+# Linux AMD64
+wget -O clashtx_2.0.0_amd64.deb \
+  https://github.com/XLYing23333/ClashTerminalX/releases/download/v2.0.0/clashtx_2.0.0_amd64.deb
+
+# Linux ARM64
+wget -O clashtx_2.0.0_arm64.deb \
+  https://github.com/XLYing23333/ClashTerminalX/releases/download/v2.0.0/clashtx_2.0.0_arm64.deb
+```
+
+## Quick Start
+
+### Requirements
+
+- Linux (`amd64` or `arm64`), tested on Debian 12+ and Ubuntu 22.04+
+- No `sudo` or Python/Node.js runtime required for Portable User Mode (`system` proxy)
+- `sudo` and `/dev/net/tun` required only when explicitly enabling `mode tun` or system-wide `autostart`
+
+### Portable User Mode (Recommended)
+
+```bash
+# 1. Extract into a private user directory
+tar -xzf clashtx_2.0.0_linux_amd64.tar.gz
+cd clashtx_2.0.0_linux_amd64
+
+# 2. Add and activate a subscription
+./clashtx subscriptions add 'MySub' 'https://provider.example/subscription'
+./clashtx subscriptions activate 'MySub'
+
+# 3. Optional: apply LAN + CN direct rules and AI forced-proxy rules
+./clashtx direct preset cn
+./clashtx proxy preset ai
+
+# 4. Start the user-mode daemon (no sudo; auto-avoids occupied ports)
+./clashtx start
+
+# 5. Load shell proxy variables (or persist in ~/.zshrc / ~/.bashrc)
+source ~/.clashtx/config/proxy.env
+./clashtx shell-init >> ~/.zshrc
+
+# 6. Probe AI / Codex / GitHub connectivity through the proxy
+./clashtx check-ai
+
+# 7. Open the full-screen bilingual TUI
+./clashtx
+```
+
+### Debian / Ubuntu `.deb` Installation (Optional)
+
+```bash
+sudo apt install ./clashtx_2.0.0_amd64.deb
+# Or one-line installer for the latest .deb release:
 bash -c 'set -o pipefail; curl -fsSL https://raw.githubusercontent.com/XLYing23333/ClashTerminalX/main/scripts/install.sh | bash'
 ```
 
-Supports Debian 12+ and Ubuntu 22.04+. Download the matching package and `SHA256SUMS` from [GitHub Releases](https://github.com/XLYing23333/ClashTerminalX/releases), verify the checksum, then install:
+After installing `.deb`, daily `system` mode still runs without `sudo` (`clashtx start`, `clashtx`). Use `sudo clashtx mode tun` or `sudo clashtx autostart enable` only when privileged TUN or system `systemd` units are needed.
 
-```bash
-sha256sum --ignore-missing -c SHA256SUMS
-sudo apt install ./clashtx_1.0.2_amd64.deb
-# Use clashtx_1.0.2_arm64.deb on ARM64.
-sudo clashtx
-```
-
-For a portable installation:
-
-```bash
-tar -xzf clashtx_1.0.2_linux_amd64.tar.gz
-cd clashtx_1.0.2_linux_amd64
-sudo ./clashtx
-```
-
-Bundled resources are resolved relative to the executable. To run a portable bundle alongside a deb installation, choose a separate `--home` and disable systemd integration with `sudo env CLASHTX_NO_SYSTEMD=1 /path/clashtx ...`.
-
-## Getting started
-
-```bash
-sudo clashtx subscriptions add 'My subscription' 'https://provider.example/subscription'
-sudo clashtx subscriptions activate 'My subscription'
-sudo clashtx start
-sudo clashtx nodes list
-sudo clashtx nodes select 'Proxy group' 'Node name'
-sudo clashtx status
-```
-
-Run `sudo clashtx` in a terminal to open the full-screen TUI. Click tabs and controls or use `1`–`4` to switch pages, `Tab` / `Shift+Tab` to move focus, and `Enter` to activate a control. Use the arrow keys or mouse wheel in tables, `Esc` to close a dialog, and `q` to quit. Closing the interface leaves the core running.
-
-- Subscriptions: `a` adds, `e` edits the selected subscription URL, `Enter` on a row activates it, `u/U` refreshes selected/all, and `d` opens the delete confirmation.
-- Nodes: `g` opens the group picker, `Enter` on a row selects the node, `t/a` tests selected/all, and `m/z` opens the routing mode/sort pickers.
-- Proxy: `m` switches System/TUN, `e` edits settings, and `p/o` enables/disables the system proxy.
-- Dashboard: `s/x/R` starts, stops, or restarts the core. `c` checks for a core update and `u` opens the update confirmation.
-
-## Global DIRECT rules
-
-The installer prepares `~/.clashtx/config/direct.txt` for the current user and prints its path. After installing the deb manually or extracting a portable bundle, run `clashtx direct init` (or `./clashtx direct init` in the bundle) to create the file and show its path. Existing entries are preserved. Enter one domain, IP address, or CIDR per line:
+### Quick Start for Agents
 
 ```text
-# Match the domain and its subdomains.
-example.com
-# Individual addresses and networks.
-203.0.113.10
-2001:db8::1
-192.0.2.0/24
+Set up ClashTerminalX v2.0.0 in user-mode portable format without sudo:
+1. Download clashtx_2.0.0_linux_amd64.tar.gz from https://github.com/XLYing23333/ClashTerminalX/releases/tag/v2.0.0 using wget and extract it into ~/software/clashtx.
+2. Add the user's subscription with: ./clashtx subscriptions add "<NAME>" "<SUBSCRIPTION_URL>" and activate it with ./clashtx subscriptions activate "<NAME>".
+3. Apply server-safe direct and AI proxy rules if appropriate: ./clashtx direct preset cn && ./clashtx proxy preset ai.
+4. Start the daemon with ./clashtx start (never use sudo or mode tun unless explicitly requested).
+5. Verify ./clashtx status reports "active": true, ~/.clashtx/config/proxy.env exists, and ./clashtx check-ai succeeds.
+6. Only files under ~/software/clashtx and ~/.clashtx are created or modified.
 ```
 
-Replace these documentation addresses with your own. Blank lines and `#` comments are supported; URLs, ports, and wildcards are rejected. Domains become `DOMAIN-SUFFIX` rules, individual addresses become host prefixes, and IP/CIDR rules include `no-resolve`. The file is limited to 1 MiB.
+## Project Preview
 
-New installations start with an empty list. If the core was already running during an upgrade, run `sudo clashtx restart` once to start the new service process. While the core runs, edits and atomic file replacements are detected and applied after approximately two seconds. Removing an entry removes both its routing rule and any Fake-IP exclusion. Invalid edits or failed validation leave the running configuration intact. Errors appear in the application log.
-
-```bash
-sudo clashtx direct check
-sudo clashtx direct reload
-```
-
-The list applies to every subscription. Rules are prepended and deduplicated. When Mihomo handles DNS in Fake-IP mode, listed domains and their subdomains receive real DNS answers. Existing filters and the policy for other domains still apply. IP and CIDR entries only add DIRECT routing rules. Routing rules apply in `rule` mode. The `global` and `direct` modes follow Mihomo's mode behavior.
-
-For advanced transformations or process rules, create `config/global_script.js` using the [example](examples/global_script.js). Define `main(config)` and return an object or modify it in place. Scripts have a two-second limit and no file, system, or network APIs. Processing order is subscription, script, DIRECT list, then managed ports, controller credentials, logging, and TUN state.
-
-## Mihomo updates
-
-```bash
-sudo clashtx core check-update
-sudo clashtx core update
-```
-
-The TUI and Web dashboards also provide update controls. Official stable releases are checked against their SHA256 digest, version, and your runtime configuration. An active core restarts after installation and rolls back on failure; a stopped instance stays stopped. There are no scheduled automatic updates. Closing the TUI or stopping the Web service waits for an active update to finish.
-
-Updated cores are isolated by instance under root-managed `/var/lib/clashtx/cores/`, separate from the deb's files, with at most one rollback copy. Instances using `CLASHTX_CORE_PATH` support update checks only; maintain custom binaries separately. Downloads try a direct connection first, then may retry through this instance's verified proxy.
-
-## Web interface
-
-```bash
-sudo clashtx ui --password 'choose-a-new-password'
-# Default address: http://127.0.0.1:7887
-```
-
-The initial default password is `7897`; change it on first use. The UI supports English/Chinese and dark/light themes. Sessions last 12 hours and expire on restart or password changes. Management APIs require authentication, and mutations require a CSRF token. Stop an existing Web instance before changing its password.
-
-SSH forwarding is recommended for remote access:
-
-```bash
-ssh -L 7887:127.0.0.1:7887 user@server
-```
-
-For public listening, use `ui --host 0.0.0.0` with access controls and HTTPS. Authenticated API documentation is available at `/api/docs` and `/openapi.json`.
-
-## Networking and startup
-
-```bash
-sudo clashtx mode system
-source ~/.clashtx/config/proxy.env
-sudo clashtx mode tun
-```
-
-System and TUN are mutually exclusive. Shell proxy variables require `source` in the current shell. TUN requires root, `/dev/net/tun`, and network administration capabilities. GNOME proxy settings target the invoking user's desktop session.
-
-```bash
-sudo clashtx autostart enable
-sudo clashtx autostart enable --web
-sudo clashtx autostart status
-sudo clashtx autostart disable
-```
-
-Installation does not start or enable services. Instances are named `clashtx-core@UID.service` and `clashtx-web@UID.service`; they run as root with that user's data directory.
-
-## Data and troubleshooting
-
-When invoked through sudo, data belongs to the original user and defaults to their `~/.clashtx`. Direct root invocations use `/root/.clashtx`.
+### Project Structure
 
 ```text
-~/.clashtx/
-  config/              Settings, GeoData, authentication, generated mihomo.yaml
-    subscriptions/     Original subscriptions
-    direct.txt         Global DIRECT list
-    global_script.js   Optional configuration script
-    proxy.env          Shell proxy variables
-  data/                Application data
-  cache/               Process records, locks, and logs
-    logs/              mihomo.log and rotated backups
+ClashTerminalX/
+├── cmd/clashtx/              # CLI entry point and subcommands
+├── internal/
+│   ├── app/                  # Core lifecycle, config, store, direct/proxy rules, nodes, core updates, AI probes
+│   ├── tui/                  # Atom One Dark bilingual TUI (bubbletea/v2 + lipgloss/v2)
+│   └── webui/                # Authenticated Web dashboard with CSRF protection and OpenAPI spec
+├── examples/                 # Example direct.txt and global_script.js templates
+├── packaging/                # Locked Mihomo checksums, systemd templates, deb maintainer scripts
+├── scripts/
+│   ├── install.sh            # Latest .deb release installer
+│   └── go/                   # Portable, .deb, release export, and verification build scripts
+├── vendor/geodata/           # Bundled geoip.metadb and geosite.dat
+├── docs/                     # Release guide and legacy Python migration notes
+└── asset/                    # Banners and Web UI screenshots
 ```
 
-Use `--home /absolute/path` for a separate instance. Supported environment overrides include `CLASHTX_HOME`, `CLASHTX_CONFIG_DIR`, `CLASHTX_DATA_DIR`, `CLASHTX_CACHE_DIR`, and `CLASHTX_CORE_PATH`; sudo may filter environment variables.
+### Screenshots
 
-```bash
-sudo clashtx doctor
-sudo clashtx logs clean
-journalctl -u clashtx-core@$(id -u).service
-```
+![Web Dashboard](asset/img-webui-go-dashboard.png)
 
-Application logs are limited to four files of 20 MiB each. Failed validation or reload preserves the previous usable configuration. Process identity checks prevent controlling unrelated applications; investigate identity errors before removing runtime records. Package removal and purge preserve user data and manually downloaded cores.
+![Web Nodes Management](asset/img-webui-go.png)
 
-Import an older installation into an empty, stopped instance with `sudo clashtx migrate --from /path/.runtime`. Source data remains intact, and old Python scripts are backed up without execution. See the [legacy reference](docs/PYTHON-LEGACY.md).
+## Features
 
-## Building and contributing
+### User-Mode Portable Runtime & Optional TUN
 
-Building requires Go 1.27.2, Bash, curl, gzip, tar, and Debian packaging tools. Released packages do not require Go or Node.js at runtime.
+- **Zero-`sudo` daily operation**: `start`, `stop`, `restart`, `subscriptions`, `nodes`, `direct`, `proxy`, `core update`, TUI, and Web UI all run under the current user UID and store private `0700` data in `~/.clashtx/` (or `--home /path`).
+- **Multi-user port isolation**: On first initialization, `clashtx` probes `127.0.0.1:7897` and `127.0.0.1:19090` and automatically increments to the next free loopback port if already occupied by another user on the same server.
+- **Shell integration**: `./clashtx shell-init` prints a Bash/Zsh snippet that prepends the portable directory to `PATH`, defines `clashtx-on` and `clashtx-off`, and loads `~/.clashtx/config/proxy.env`.
+- **Optional TUN & systemd**: TUN mode (`sudo clashtx mode tun`) and system-wide `systemd` units (`sudo clashtx autostart enable [--web]`) remain supported when run with `sudo`.
+
+### Atom One Dark Bilingual TUI (`EN / 中文`)
+
+- Built with `bubbletea/v2` and `lipgloss/v2` using opaque true-color rendering (`#282c34` screen background, `#21252b` rounded cards) that prevents background bleed on transparent terminals.
+- **5 interactive tabs** (`1`–`5` or mouse click): `Dashboard`, `Proxy`, `Subscriptions`, `Nodes`, and `Rules`.
+- **One-click language switching**: Click the **`en/文`** button on Dashboard or press **`L`** from any tab to switch between English and Simplified Chinese (persisted in `config.json`).
+- **Rich controls**: Live header clock, real-time `▲ UP` / `▼ DOWN` sparkline traffic chart, 3-row solid color-coded action buttons, color-coded latency cells (`<=150ms` green, `<=400ms` yellow, `>400ms`/timeout red), and full keyboard + mouse click/wheel support.
+
+### Rule-Mode Routing (`direct.txt` & `proxy.txt`) & Node Hygiene
+
+- **`~/.clashtx/config/direct.txt`** is applied ahead of subscription rules in `rule` mode, excluded from Fake-IP DNS, hot-reloaded within ~2 seconds on edit, and automatically synced into `proxy.env` `NO_PROXY`:
+  ```text
+  example.com         # DOMAIN-SUFFIX,example.com,DIRECT
+  =exact.example.com  # DOMAIN,exact.example.com,DIRECT
+  ~tsinghua           # DOMAIN-KEYWORD,tsinghua,DIRECT
+  10.0.0.0/8          # IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  @geoip:private      # GEOIP,private,DIRECT,no-resolve
+  @geosite:cn         # GEOSITE,cn,DIRECT (uses bundled geosite.dat)
+  @geoip:cn           # GEOIP,cn,DIRECT,no-resolve (uses bundled geoip.metadb)
+  ```
+- **`~/.clashtx/config/proxy.txt`** routes listed domains/IPs/CIDRs through the active primary proxy group ahead of subscription rules (`./clashtx proxy preset ai` covers OpenAI, ChatGPT/Codex, Anthropic, Gemini, GitHub, and HuggingFace).
+- **Automatic info-node filtering**: Informational pseudo-nodes (e.g., quota/expiry notices) are automatically stripped from `url-test`, `fallback`, and `load-balance` groups when generating `mihomo.yaml`.
+- **Custom JavaScript hook**: Optional `~/.clashtx/config/global_script.js` defining `main(config)` runs in a sandboxed `goja` VM with a 2-second timeout (see [examples/global_script.js](examples/global_script.js)).
+
+### AI Diagnostics, Web UI & Core Updates
+
+- **AI connectivity probe**: `./clashtx check-ai` (or Dashboard `Check AI` / `i`) concurrently tests `api.openai.com`, `chatgpt.com/backend-api/codex/responses`, `api.anthropic.com`, and `api.github.com` through the active proxy.
+- **Web UI**: Start with `./clashtx ui --password '<new-password>'` (default `http://127.0.0.1:7887`, initial password `7897`; forward remotely with `ssh -L 7887:127.0.0.1:7887 user@server`).
+- **Safe Mihomo core updates**: `./clashtx core check-update` and `./clashtx core update` verify official SHA256 digests and keep a rollback copy (`~/.clashtx/data/cores/` in user mode; `/var/lib/clashtx/cores/` when run as root).
+
+### CLI Reference
+
+| Command | Description |
+| :--- | :--- |
+| `clashtx` | Launch the full-screen bilingual TUI |
+| `clashtx start \| stop \| restart \| status` | Manage the Mihomo daemon lifecycle |
+| `clashtx mode system \| tun` | Switch between user-space proxy and root TUN mode |
+| `clashtx subscriptions list \| add \| activate \| refresh \| refresh-all \| delete` | Manage YAML subscriptions |
+| `clashtx nodes list \| select GROUP NODE \| test NODE \| test-all` | Inspect, switch, and benchmark nodes |
+| `clashtx direct init \| check \| reload \| add \| remove \| preset lan\|cn` | Manage `direct.txt` and `NO_PROXY` sync |
+| `clashtx proxy init \| check \| reload \| add \| remove \| preset ai` | Manage `proxy.txt` forced-proxy rules |
+| `clashtx check-ai` | Probe OpenAI, Codex, Anthropic, and GitHub via proxy |
+| `clashtx shell-init` / `clashtx source` | Print Bash/Zsh proxy integration commands |
+| `clashtx ui [--host H] [--port P] [--password PW]` | Launch the authenticated Web UI |
+| `clashtx core check-update \| update` | Check or update the Mihomo core with SHA256 verification |
+| `clashtx doctor \| logs clean \| version` | Diagnostics and bounded log maintenance |
+| `clashtx migrate --from /path/to/.runtime` | Import legacy Python runtime data (see [docs/PYTHON-LEGACY.md](docs/PYTHON-LEGACY.md)) |
+
+## Development and Deployment
+
+Building from source requires Go 1.27, Bash, `curl`, `gzip`, `tar`, and `dpkg-deb` (for `.deb` packaging). Note that `vendor/` holds bundled runtime geodata rather than Go modules, so set `GOFLAGS=-mod=readonly`.
 
 ```bash
 export GOFLAGS=-mod=readonly
-# vendor/ contains runtime resources, not Go dependencies.
-go test ./internal/... ./cmd/...
 go test -race ./internal/... ./cmd/...
 go vet ./internal/... ./cmd/...
-bash scripts/go/build-deb.sh amd64
+
+# Build portable tarballs (amd64 / arm64)
 bash scripts/go/build-portable.sh amd64
-# Replace amd64 with arm64 to cross-compile.
+bash scripts/go/build-portable.sh arm64
+
+# Build Debian packages (amd64 / arm64)
+bash scripts/go/build-deb.sh amd64
+bash scripts/go/build-deb.sh arm64
 ```
 
-The application version comes from `internal/app/VERSION`. Bundled core versions and checksums are recorded in `packaging/`. Test evidence belongs in `build/evidence/`. See [releasing](docs/RELEASING.md) for packaging details. Issues and pull requests are welcome.
+See [docs/RELEASING.md](docs/RELEASING.md) for the full release export and checksum verification workflow.
+
+### Data Layout
+
+```text
+~/.clashtx/
+├── config/
+│   ├── config.json          # Settings, selected nodes, language preference
+│   ├── subscriptions/       # Stored subscription YAML files
+│   ├── direct.txt           # Global DIRECT rules (also synced to NO_PROXY & Fake-IP)
+│   ├── proxy.txt            # Forced PROXY rules for rule mode
+│   ├── global_script.js     # Optional Goja JS transform
+│   ├── mihomo.yaml          # Generated runtime config
+│   └── proxy.env            # Shell proxy environment variables
+├── data/
+│   └── cores/               # User-mode updated Mihomo binaries (with rollback copy)
+└── cache/
+    ├── mihomo.pid           # Verified process identity record
+    └── logs/                # Bounded Mihomo logs (up to 4 x 20 MiB)
+```
+
+## Acknowledgements
+
+- [Mihomo (MetaCubeX)](https://github.com/MetaCubeX/mihomo) — Proxy core
+- [Bubble Tea](https://github.com/charmbracelet/bubbletea) — Terminal application framework
+- [Lip Gloss](https://github.com/charmbracelet/lipgloss) — Terminal styling and layout
+- [Bubbles](https://github.com/charmbracelet/bubbles) — TUI components
+- [goja](https://github.com/dop251/goja) — Embedded JavaScript runtime for `global_script.js`
 
 ## License
 
-[GNU GPL v3](LICENSE). Bundled components retain their own licenses.
+Licensed under the [GNU General Public License v3.0](LICENSE). Bundled core and dependencies follow their respective licenses.

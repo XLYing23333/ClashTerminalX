@@ -142,9 +142,6 @@ func contains(v []string, x string) bool {
 	return false
 }
 func (a *App) SelectNode(group, node string) ([]string, error) {
-	if e := requireRoot(); e != nil {
-		return nil, e
-	}
 	unlock, e := a.Store.Lock(".operation.lock")
 	if e != nil {
 		return nil, e

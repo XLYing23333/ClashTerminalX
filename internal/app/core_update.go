@@ -78,17 +78,36 @@ func (a *App) managedCoreDir() string {
 	if a.managedDir != "" {
 		return a.managedDir
 	}
+	if os.Geteuid() != 0 {
+		return filepath.Join(a.Store.Paths.Data, "cores")
+	}
 	hash := sha256.Sum256([]byte(strings.Join([]string{a.Store.Paths.Home, a.Store.Paths.Config, a.Store.Paths.Data, a.Store.Paths.Cache}, "\x00")))
 	return filepath.Join("/var/lib/clashtx/cores", strconv.Itoa(a.Store.Owner.UID), fmt.Sprintf("%x", hash))
 }
 func trustedCore(path string) bool {
-	for p := filepath.Clean(path); p != "/" && p != "."; p = filepath.Dir(p) {
+	euid := uint32(os.Geteuid())
+	clean := filepath.Clean(path)
+	for p := clean; p != "/" && p != "."; p = filepath.Dir(p) {
 		st, e := os.Lstat(p)
-		if e != nil || st.Mode()&os.ModeSymlink != 0 || st.Mode().Perm()&0022 != 0 {
+		if e != nil || st.Mode()&os.ModeSymlink != 0 {
 			return false
 		}
-		if info, ok := st.Sys().(*syscall.Stat_t); ok && info.Uid != 0 {
+		info, ok := st.Sys().(*syscall.Stat_t)
+		if !ok {
 			return false
+		}
+		if euid == 0 {
+			if st.Mode().Perm()&0022 != 0 || info.Uid != 0 {
+				return false
+			}
+		} else {
+			if p == clean || p == filepath.Dir(clean) {
+				if info.Uid != euid || st.Mode().Perm()&0022 != 0 {
+					return false
+				}
+			} else if info.Uid != 0 && info.Uid != euid {
+				return false
+			}
 		}
 	}
 	st, e := os.Stat(path)
@@ -99,12 +118,15 @@ func (a *App) ensureCoreDir() error {
 	if e := rejectSymlinks(dir); e != nil {
 		return e
 	}
-	// /var/lib/clashtx and descendants are never delegated to the data owner.
+	euid := uint32(os.Geteuid())
 	base := "/var/lib/clashtx"
-	if a.managedDir != "" {
+	if a.managedDir != "" || euid != 0 {
 		base = dir
 	}
 	if e := os.MkdirAll(dir, 0700); e != nil {
+		return e
+	}
+	if e := os.Chmod(dir, 0700); e != nil {
 		return e
 	}
 	for p := dir; ; p = filepath.Dir(p) {
@@ -112,8 +134,11 @@ func (a *App) ensureCoreDir() error {
 		if e != nil {
 			return e
 		}
-		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || st.Sys().(*syscall.Stat_t).Uid != 0 || st.Mode().Perm()&0022 != 0 {
-			return errors.New("core update directory must be root-owned and private")
+		if !st.IsDir() || st.Mode()&os.ModeSymlink != 0 || st.Sys().(*syscall.Stat_t).Uid != euid || st.Mode().Perm()&0022 != 0 {
+			if euid == 0 {
+				return errors.New("core update directory must be root-owned and private")
+			}
+			return errors.New("core update directory must be user-owned and private")
 		}
 		if p == base || p == "/" {
 			break
@@ -261,9 +286,6 @@ func (a *App) corePhase(phase string, release *CoreRelease) {
 	}
 }
 func (a *App) reserveCoreUpdate() (func(), error) {
-	if e := requireRoot(); e != nil {
-		return nil, e
-	}
 	if os.Getenv("CLASHTX_CORE_PATH") != "" {
 		return nil, errors.New("CLASHTX_CORE_PATH is set; update the custom core separately")
 	}

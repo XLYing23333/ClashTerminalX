@@ -74,9 +74,6 @@ func TestLatencyPruning(t *testing.T) {
 }
 
 func TestProxyReapplyAndDirectReloadIsolation(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("root mutation interface")
-	}
 	a := testApp(t)
 	path := filepath.Join(a.Store.Paths.Config, "proxy.env")
 	if e := a.SetProxy(true); e != nil {

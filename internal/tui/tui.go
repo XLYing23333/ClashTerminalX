@@ -21,10 +21,11 @@ const (
 	network
 	subscriptions
 	nodes
+	rulesPage
 )
 
-var pages = []string{"Dashboard", "Proxy", "Subscriptions", "Nodes"}
-var shortPages = []string{"Home", "Proxy", "Subs", "Nodes"}
+var pages = []string{"Dashboard", "Proxy", "Subscriptions", "Nodes", "Rules"}
+var shortPages = []string{"Home", "Proxy", "Subs", "Nodes", "Rules"}
 
 type model struct {
 	a *app.App
@@ -34,10 +35,15 @@ type model struct {
 	focus         string
 	scroll        int
 	sub, node     int
+	ruleIdx       int
+	ruleKind      string // "direct" or "proxy"
+	lang          string // "en" or "zh"
 	group         string
 	dialog        *dialog
 	data          snapshot
+	aiProbes      []app.AIProbe
 	tx, rx        []int
+	now           time.Time
 	busy          bool
 	refreshing    bool
 	refreshAgain  bool
@@ -48,6 +54,8 @@ type model struct {
 type snapshot struct {
 	dashboard, network, nodes map[string]any
 	subs                      []map[string]any
+	directEntries             []string
+	proxyEntries              []string
 	traffic                   map[string]int
 	progress                  app.Progress
 	core                      app.CoreUpdateStatus
@@ -56,16 +64,24 @@ type snapshot struct {
 
 type snapshotMsg snapshot
 type actionMsg struct {
-	label string
-	err   error
-	group string
+	label    string
+	err      error
+	group    string
+	aiProbes []app.AIProbe
 }
-type tickMsg struct{}
+type tickMsg time.Time
 
 func refresh(a *app.App) tea.Cmd {
 	return func() tea.Msg {
-		s := snapshot{dashboard: a.Dashboard(), network: a.Network(), progress: a.TestProgress(), core: a.CoreUpdateStatus()}
+		s := snapshot{
+			dashboard: a.Dashboard(),
+			network:   a.Network(),
+			progress:  a.TestProgress(),
+			core:      a.CoreUpdateStatus(),
+		}
 		s.subs, s.err = a.Subscriptions()
+		s.directEntries, _ = a.DirectEntries()
+		s.proxyEntries, _ = a.ProxyEntries()
 		if s.dashboard["active"] == true {
 			s.traffic = a.Traffic()
 			var err error
@@ -79,14 +95,18 @@ func refresh(a *app.App) tea.Cmd {
 }
 
 func ticker() tea.Cmd {
-	return tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return tickMsg{} })
+	return tea.Tick(1500*time.Millisecond, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
 
 func (m *model) Init() tea.Cmd {
+	m.now = time.Now()
 	return tea.Batch(m.requestRefresh(), ticker())
 }
 
 func (m *model) requestRefresh() tea.Cmd {
+	if m.a == nil {
+		return nil
+	}
 	if m.refreshing {
 		m.refreshAgain = true
 		return nil
@@ -160,10 +180,29 @@ func (m *model) nodes() []map[string]any {
 	return rows
 }
 
+func (m *model) currentRuleKind() string {
+	if m.ruleKind == "proxy" {
+		return "proxy"
+	}
+	return "direct"
+}
+
+func (m *model) currentRules() []string {
+	if m.currentRuleKind() == "proxy" {
+		return m.data.proxyEntries
+	}
+	return m.data.directEntries
+}
+
 func (m *model) applySnapshot(data snapshot) {
 	selectedSub := name(at(m.data.subs, m.sub), "name")
 	selectedNode := name(at(m.nodes(), m.node), "node")
 	m.data = data
+	if m.lang == "" {
+		if l, ok := data.dashboard["language"].(string); ok && (l == "zh" || l == "en") {
+			m.lang = l
+		}
+	}
 	if lookup(m.groups(), "name", m.group) < 0 {
 		m.group = name(data.nodes, "active_group")
 		if lookup(m.groups(), "name", m.group) < 0 {
@@ -172,12 +211,18 @@ func (m *model) applySnapshot(data snapshot) {
 	}
 	m.sub = keepRow(m.data.subs, "name", selectedSub, m.sub)
 	m.node = keepRow(m.nodes(), "node", selectedNode, m.node)
+	rules := m.currentRules()
+	if len(rules) == 0 {
+		m.ruleIdx = 0
+	} else {
+		m.ruleIdx = max(0, min(m.ruleIdx, len(rules)-1))
+	}
 	m.tx = appendSample(m.tx, data.traffic["up"])
 	m.rx = appendSample(m.rx, data.traffic["down"])
 }
 
 func appendSample(history []int, n int) []int {
-	const limit = 32
+	const limit = 64
 	if len(history) == limit {
 		copy(history, history[1:])
 		history = history[:limit-1]
@@ -195,6 +240,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = v.Width, v.Height
 		m.revealFocus()
 	case tickMsg:
+		m.now = time.Time(v)
 		if !m.refreshing {
 			return m, tea.Batch(ticker(), m.requestRefresh())
 		}
@@ -202,7 +248,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case snapshotMsg:
 		m.refreshing = false
 		m.applySnapshot(snapshot(v))
-		if m.focus == "sub-table" || m.focus == "node-table" {
+		if m.focus == "sub-table" || m.focus == "node-table" || m.focus == "rule-table" {
 			m.revealFocus()
 		}
 		if m.refreshAgain {
@@ -212,6 +258,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionMsg:
 		m.busy = false
 		m.failed = v.err != nil
+		if v.aiProbes != nil {
+			m.aiProbes = v.aiProbes
+		}
 		if v.err == nil {
 			if v.group != "" {
 				m.group, m.node = v.group, 0
@@ -255,10 +304,11 @@ func Run(a *app.App) error {
 	if !terminal(os.Stdin) || !terminal(os.Stdout) {
 		return fmt.Errorf("the TUI needs an interactive terminal (for SSH, use ssh -t); use clashtx help for commands")
 	}
-	if os.Geteuid() != 0 {
-		return fmt.Errorf("run the TUI with sudo clashtx")
+	lang := "en"
+	if c, err := a.Store.Config(); err == nil && (c.Language == "zh" || c.Language == "en") {
+		lang = c.Language
 	}
-	m := &model{a: a, width: 80, height: 24, focus: "tab-0"}
+	m := &model{a: a, width: 100, height: 30, focus: "tab-0", ruleKind: "direct", lang: lang, now: time.Now()}
 	_, err := tea.NewProgram(m, tea.WithInput(os.Stdin)).Run()
 	if a.CoreUpdateStatus().Running {
 		fmt.Fprintln(os.Stderr, "Waiting for the core update to finish…")

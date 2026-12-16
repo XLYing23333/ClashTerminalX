@@ -194,6 +194,33 @@ func (m *model) editProxy() {
 	m.show(d, fieldID(0))
 }
 
+func (m *model) editAddRule() {
+	kind := m.currentRuleKind()
+	title := "Add DIRECT rule (direct.txt)"
+	if kind == "proxy" {
+		title = "Add PROXY rule (proxy.txt)"
+	}
+	d := &dialog{
+		title:    title,
+		question: "Examples: example.com, =exact.host, ~keyword, 10.0.0.0/8, @geosite:cn, @geoip:cn",
+		submit:   "Add",
+		fields:   []field{newField("Rule entry", "", false)},
+	}
+	d.save = func() tea.Cmd {
+		entry := strings.TrimSpace(string(d.fields[0].text))
+		if entry == "" {
+			d.problem = "Enter a rule entry."
+			m.focus = fieldID(0)
+			return nil
+		}
+		if kind == "proxy" {
+			return m.action("Add PROXY rule", func() error { return m.a.AddProxyEntry(entry) })
+		}
+		return m.action("Add DIRECT rule", func() error { return m.a.AddDirectEntry(entry) })
+	}
+	m.show(d, fieldID(0))
+}
+
 func (m *model) activate(id string) tea.Cmd {
 	if m.busy {
 		return nil
@@ -242,6 +269,50 @@ func (m *model) activatePage(id string) tea.Cmd {
 		action := id
 		label := map[string]string{"start": "Start core", "stop": "Stop core", "restart": "Restart core"}[id]
 		return m.action(label, func() error { return m.a.Service(action) })
+	case "check-ai":
+		return m.runAction(m.tr("Check AI connectivity", "AI 连通性诊断"), func() actionMsg {
+			probes, err := m.a.CheckAI()
+			return actionMsg{label: m.tr("Check AI connectivity", "AI 连通性诊断"), err: err, aiProbes: probes}
+		})
+	case "toggle-lang":
+		if m.isZH() {
+			m.lang = "en"
+			m.status = "Switched language to English."
+		} else {
+			m.lang = "zh"
+			m.status = "已切换界面语言为简体中文。"
+		}
+		m.failed = false
+		if m.a != nil {
+			lang := m.lang
+			go func() { _ = m.a.SetLanguage(lang) }()
+		}
+		return nil
+	case "rule-direct":
+		m.ruleKind, m.ruleIdx = "direct", 0
+	case "rule-proxy":
+		m.ruleKind, m.ruleIdx = "proxy", 0
+	case "add-rule":
+		m.editAddRule()
+	case "del-rule":
+		entries := m.currentRules()
+		if m.ruleIdx >= 0 && m.ruleIdx < len(entries) {
+			entry := entries[m.ruleIdx]
+			kind := m.currentRuleKind()
+			m.confirm("Delete rule", fmt.Sprintf("Remove %q from %s.txt?", safe(entry), kind), "Delete", func() tea.Cmd {
+				m.dismiss()
+				if kind == "proxy" {
+					return m.action("Remove PROXY rule", func() error { return m.a.RemoveProxyEntry(entry) })
+				}
+				return m.action("Remove DIRECT rule", func() error { return m.a.RemoveDirectEntry(entry) })
+			})
+		}
+	case "preset-cn":
+		return m.action("Apply LAN+CN DIRECT preset", func() error { _, err := m.a.ApplyDirectPreset("cn"); return err })
+	case "preset-ai":
+		return m.action("Apply AI PROXY preset", func() error { _, err := m.a.ApplyProxyPreset("ai"); return err })
+	case "reload-rules":
+		return m.action("Reload rules", m.a.ReloadDirect)
 	case "check-core":
 		return m.action("Check core update", func() error {
 			info, err := m.a.CheckCoreUpdate()
@@ -346,7 +417,7 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.dialogKey(k)
 	}
 	switch key {
-	case "1", "2", "3", "4":
+	case "1", "2", "3", "4", "5":
 		m.setPage(page(key[0] - '1'))
 	case "tab":
 		m.moveFocus(1)
@@ -383,10 +454,12 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.activate("stop")
 	case "R":
 		return m.activate("restart")
+	case "L":
+		return m.activate("toggle-lang")
 	default:
 		switch m.page {
 		case dashboard:
-			return m.activate(map[string]string{"c": "check-core", "u": "update-core"}[key])
+			return m.activate(map[string]string{"c": "check-core", "u": "update-core", "i": "check-ai"}[key])
 		case network:
 			if key == "m" {
 				if m.data.network["mode"] == "tun" {
@@ -411,6 +484,8 @@ func (m *model) key(k tea.KeyPressMsg) tea.Cmd {
 				}
 			}
 			return m.activate(map[string]string{"g": "group", "m": "mode", "z": "sort", "t": "test-node", "a": "test-all"}[key])
+		case rulesPage:
+			return m.activate(map[string]string{"a": "add-rule", "d": "del-rule", "c": "preset-cn", "p": "preset-ai", "l": "reload-rules"}[key])
 		}
 	}
 	return nil
@@ -456,7 +531,7 @@ func (m *model) dialogKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (m *model) navigateRows(key string) {
 	delta := map[string]int{"up": -1, "k": -1, "down": 1, "j": 1, "pgup": -m.tableHeight(), "pgdown": m.tableHeight()}[key]
-	if m.page == subscriptions && len(m.data.subs) > 0 || m.page == nodes && len(m.nodes()) > 0 {
+	if m.page == subscriptions && len(m.data.subs) > 0 || m.page == nodes && len(m.nodes()) > 0 || m.page == rulesPage && len(m.currentRules()) > 0 {
 		m.moveRow(delta, key)
 		return
 	}
@@ -467,6 +542,8 @@ func (m *model) moveRow(delta int, key string) {
 	index, count, focus := &m.sub, len(m.data.subs), "sub-table"
 	if m.page == nodes {
 		index, count, focus = &m.node, len(m.nodes()), "node-table"
+	} else if m.page == rulesPage {
+		index, count, focus = &m.ruleIdx, len(m.currentRules()), "rule-table"
 	}
 	if count == 0 {
 		return

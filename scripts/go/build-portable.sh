@@ -25,12 +25,20 @@ else
   done
 fi
 cat > "$package/START.txt" <<'START'
-Run: sudo /absolute/path/to/clashtx
-Add a subscription using: sudo ./clashtx subscriptions add NAME URL
-Activate it using: sudo ./clashtx subscriptions activate NAME
-Start the core using: sudo ./clashtx start
-User data defaults to ~/.clashtx. Use --home PATH for another instance.
-Set CLASHTX_NO_SYSTEMD=1 when running this portable bundle alongside a deb install.
-See README.md or README-CN.md for configuration and Web access.
+ClashTerminalX Portable (User Mode — No sudo Required)
+======================================================
+1. Launch TUI:             ./clashtx
+2. Add subscription:       ./clashtx subscriptions add NAME URL
+3. Activate subscription:  ./clashtx subscriptions activate NAME
+4. Enable LAN+CN direct:   ./clashtx direct preset cn
+5. Enable AI proxy rules:  ./clashtx proxy preset ai
+6. Start user daemon:      ./clashtx start
+7. Load shell proxy:       source ~/.clashtx/config/proxy.env
+   (or add permanently:    ./clashtx shell-init >> ~/.zshrc)
+8. Probe OpenAI/Codex:     ./clashtx check-ai
+
+User data defaults to ~/.clashtx. Use --home PATH for an isolated instance.
+Only TUN mode (./clashtx mode tun) requires sudo.
+See README.md or README-CN.md for full documentation.
 START
 tar --sort=name --mtime="@${SOURCE_DATE_EPOCH:-0}" --owner=0 --group=0 --numeric-owner -czf "dist/$name.tar.gz" -C "build/portable-$arch" "$name"
